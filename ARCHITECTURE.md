@@ -738,3 +738,134 @@ The three-layer architecture (intent → optimiser → safety rules) is preserve
 scale. The self-learning layer is the differentiator: Sol improves per-site over time
 without manual tuning, which commodity competitors (Amber SmartShift, fixed-rule systems)
 cannot do.
+
+---
+
+## Appendix — Multi-Agent Rule Decision System (design exploration, 2026-08-29)
+
+*Not a plan — a design exploration. Captured here for future discussion. The conclusion
+is that agent decomposition is compelling as a code structure but mostly wrong as an LLM
+architecture for this problem. The interesting parts are the componentisation of the
+monolithic rule tree and the one domain (solar interpretation) where LLM reasoning
+genuinely adds value.*
+
+### Motivation
+
+`compute_decision_context()` is a monolithic `if/elif` tree encoding 37 rules. Adding
+Rule 38 required threading overnight insurance logic through existing peak/survival/price
+branches. The tree is correct and testable, but it conflates concerns: price timing,
+demand-charge protection, solar interpretation, and EV control are interleaved by priority
+ordering, not separated by domain. The question: could a collection of specialist agents,
+each owning a domain, negotiate a verdict each cycle?
+
+### The five agents
+
+**1. Demand Guardian** (Rules 2, 13, 23, 24, 25, 33, 35, 37)
+Owns the ~$100/month demand charge ratchet. Runs fill-time maths, seasonal target formula,
+gentle-lead vs autonomous escalation, peak-eve run-up. Has **veto power** over any action
+that could jeopardise the demand window.
+
+**2. Price Strategist** (Rules 1, 7, 15, 17, 20, 22, 26, 30, 32, 38)
+Owns "when to buy". Reads Amber forecast, computes cheapest feasible charge slot, detects
+sliding forecasts, runs historical price model, manages overnight hold-vs-charge, survival
+floor price-aware deferral. Output: "charge now" / "wait for slot X at Y cents" / "hold,
+price is falling".
+
+**3. Solar Analyst** (Rules 9, 11, 12, 14, 16, 21, 29)
+Owns forecast interpretation. Applies bias correction from `model_params.json`,
+cross-checks inverter actuals, classifies accuracy (good/poor/unreliable), computes
+`net_expected_solar`. The Solar Sponge minimum floor (Rule 14) lives here.
+
+**4. EV Controller** (Rules 4, 5, 18, 19)
+Owns Zappi mode selection. Largely independent — the EV is on a separate circuit upstream
+of the Powerwall CT. Only interaction: demand window guard vetoes any grid draw 3–9pm.
+
+**5. Coordinator** (Rules 6, 8, 27, 28, 31, 36 + arbitration)
+Collects proposals from the four specialists, resolves conflicts via a fixed priority
+protocol, and owns cross-cutting concerns: input validation (Rule 28), manual override
+(Rule 27), narrative mode (Rule 36), negative price override (Rule 8), minimum reserve
+(Rule 6), and the gentle charge controller (Rule 31).
+
+### Cycle flow
+
+```
+Every 30 min:
+  0. Layer 0 pre-flight (hardcoded, not an agent)
+     Rule 2 demand-window guard: peak && 3-9pm && reserve>10% → slam reserve=5%
+  1. Coordinator reads state, validates inputs (Rule 28), checks override (Rule 27)
+     Broadcasts validated state to all agents
+  2. Four specialists reason IN PARALLEL, each returns a typed proposal:
+       { action, target_pct, mode, urgency, rule_fired, constraints[], reasoning }
+  3. Coordinator arbitrates:
+     a. Demand Guardian veto — urgency=critical wins unconditionally
+     b. Constraint intersection — any agent can block actions ("never autonomous
+        during demand window", "never charge above 22c")
+     c. Price Strategist timing — if no Guardian urgency, drives when-to-buy
+     d. Solar Analyst advisory — adjusts target/timing but doesn't decide alone
+     e. EV Controller independent — separate actuator, separate output
+  4. Coordinator executes merged verdict, applies Rule 31 gentle-charge if needed
+```
+
+### Which agents should be LLMs vs deterministic
+
+| Agent | Best as | Why |
+|-------|---------|-----|
+| Demand Guardian | **Deterministic** | Fill-time maths are exact. An LLM adds latency and uncertainty to the highest-stakes decision. |
+| Price Strategist | **LLM with structured output** | Pattern recognition — "flat-then-spike day", "sliding forecast for 3 cycles" — benefits from reasoning beyond hardcoded detectors (Rules 13, 17). |
+| Solar Analyst | **Hybrid** | Bias correction is maths. But "passing cloud or all-day overcast?" (Rule 12) is genuinely ambiguous — multiple signals need weighing. |
+| EV Controller | **Deterministic** | Threshold logic against 4 sliders. No ambiguity worth LLM reasoning. |
+| Coordinator | **Deterministic** | Arbitration must be predictable and auditable. |
+
+Result: 2 LLM agents, 3 deterministic. 1–2 structured-output LLM calls per cycle.
+
+### What this buys
+
+- **Composability.** Adding "overnight insurance" means the Price Strategist learns a
+  new pattern — it doesn't require modifying the Demand Guardian or the Solar Analyst.
+- **Explicit conflict resolution.** Today, priority is implicit (if/elif ordering). With
+  agents, conflicts surface as competing proposals with urgency levels, and the arbitration
+  protocol is a readable, testable specification.
+- **Reasoning at the edges.** The sliding forecast detector (Rule 17) and deferral limit
+  (Rule 13) are brittle pattern-matchers. An LLM Price Strategist could recognise these
+  patterns more flexibly.
+- **Parallel reasoning.** The four specialists are independent.
+
+### Why it mostly doesn't make sense (the honest conclusion)
+
+- **The hard problems are mathematical, not reasoning problems.** The LP optimizer already
+  solves "cheapest sequence of actions over 22 hours" — no LLM agent can out-compute a
+  linear program. An LLM Price Strategist doing pattern recognition is doing worse, slower,
+  less reliably what `_detect_sliding_forecast()` already does in three lines.
+- **The Demand Guardian — the highest-stakes agent — is deterministic anyway.** Which
+  means it's the existing `if/elif` branch with a class wrapper and no actual benefit.
+- **The deterministic fallback problem.** If the Anthropic API is down (the 2026-07-26
+  incident), two agents go blind. The Coordinator needs deterministic fallbacks for every
+  LLM agent — essentially the current rule tree. If you need the tree as a fallback
+  anyway, is the LLM layer paying for itself?
+- **Interpretability trade-off.** `rule_fired: "peak_deadline_gentle_lead"` tells you the
+  exact branch. A multi-agent system where two LLMs contributed is harder to debug.
+- **The decomposition test.** When someone proposes a multi-agent system, decompose it
+  honestly and check how many agents end up deterministic. If most do, you don't have an
+  agent problem — you have a well-structured program.
+
+### What IS worth taking from this
+
+**The componentisation of the rule tree.** Even without LLM agents, breaking
+`compute_decision_context()` into domain-specific modules with typed interfaces is
+a software engineering improvement. Today the tree is ~800 lines of interlocked
+conditionals; extracting `DemandGuardian.evaluate(state) → Proposal`,
+`PriceStrategy.evaluate(state) → Proposal`, etc. as pure functions with a
+`Coordinator.arbitrate(proposals) → Verdict` would make the code more testable,
+more composable, and easier to reason about — without any LLM involvement.
+
+**The Solar Analyst is the one genuine reasoning task.** "Is this a passing cloud or
+all-day overcast?" (Rule 12) genuinely benefits from weighing multiple ambiguous
+signals (Solcast trend, Open-Meteo radiation, inverter actuals, time of year, recent
+accuracy history). This is the use case the Layer 4 meta-agent in the architecture
+above already describes — and it's one agent, not five.
+
+**Sequencing.** The highest-value next step is getting the LP into the control path
+(Phase 3→4), not replacing the deterministic tree. The agent architecture becomes
+valuable *after* the LP is authoritative — as a supervision and anomaly-detection
+layer, handling the edge cases the LP can't express (firmware quirks, sensor failures,
+forecast regime changes).
