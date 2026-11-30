@@ -1218,6 +1218,9 @@ SURVIVAL_FLOOR_DEFENSE       = True
 SURVIVAL_FLOOR_PRICE_AWARE   = True
 OVERNIGHT_SURVIVAL_FLOOR_PCT = 12   # consider a survival top-up for holds at/below this SoC
 SURVIVAL_FLOOR_TARGET_PCT    = 20   # the gentle top-up aims here when it does fire
+# Holds meaning "net solar covers the 85% target today" — Rule 30 never overrides these into a
+# grid charge (2026-12-01: no grid charging on a solar-covered day).
+SOLAR_COVERS_HOLDS = ("peak_solar_will_cover", "peak_solar_cover_ride_floor")
 SURVIVAL_DEFER_MARGIN_C      = 1.0  # a look-ahead slot must beat the current slot by this (¢) to wait
 
 # PRICE_USE_30MIN_SLOT (Rule 32, 2026-07-25): anchor every price threshold on the current
@@ -1994,20 +1997,14 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
                 _drain_kw = max(home_load_kw - _drain_solar_kw, 0.0)
                 projected_soc_at_sponge = soc - (_drain_kw * hours_to_sponge / USABLE_KWH * 100)
                 if projected_soc_at_sponge <= 5.0:
-                    # Battery hits floor before Solar Sponge. But if Solar Sponge is close
-                    # and meaningfully cheaper, it's still better to drain to the floor and
-                    # fast-charge there — the grid covers home load either way once at floor.
-                    # Break-even: saving (price−forward_min) × kwh_needed must exceed the
-                    # cost of home load during the drain period. A 5¢ gap with ≤3h wait
-                    # is reliably worth it at this site's typical load (~0.5 kW).
-                    worth_waiting = (
-                        hours_to_sponge <= 3.0
-                        and forward_min <= price - 5.0
-                    )
-                    if worth_waiting:
-                        rec = verdict("hold", None, None, "peak_survival_wait_for_sponge")
-                    else:
-                        rec = verdict("charge", 85, "self_consumption", "peak_solar_cover_survival")
+                    # Battery will reach its 5% floor before Solar Sponge. Decided 2026-12-01 (user):
+                    # when solar covers the day, NEVER grid-charge for this. At the floor the
+                    # Powerwall parks and the grid runs the house for the last hour or two
+                    # (~0.5–1 kWh) until solar ramps — the old survival charge toward 85% instead
+                    # pulled up to ~8 kWh from the grid that solar would have supplied free hours
+                    # later, then exported the surplus. Ride to the floor (Rule 30 is exempted
+                    # for this hold — see SOLAR_COVERS_HOLDS).
+                    rec = verdict("hold", None, None, "peak_solar_cover_ride_floor")
                 else:
                     rec = verdict("hold", None, None, "peak_solar_will_cover")
         elif DEADLINE_GENTLE_LEAD and fill_fast_85 >= hours_to_2_55 - FAST_ESCALATE_BUFFER_H:
@@ -2113,8 +2110,11 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
     # (forward_min = min over the whole forecast horizon), and only force a gentle self_consumption
     # top-up when the current slot is already the cheapest we'll see. Never downgrades a deadline
     # autonomous charge, never fires in the demand window. Rule 31 keeps the top-up ~1.6 kW.
+    # Not when the hold is "solar covers the day" (decided 2026-12-01): no grid charging on a
+    # solar-covered day — the 5% reserve parks the battery and the grid covers the house until solar.
     if (SURVIVAL_FLOOR_DEFENSE and not in_demand
             and rec.get("action") == "hold"
+            and rec.get("rule_fired") not in SOLAR_COVERS_HOLDS
             and soc <= OVERNIGHT_SURVIVAL_FLOOR_PCT):
         cheaper_slot_ahead = forward_min < price - SURVIVAL_DEFER_MARGIN_C
         if not (SURVIVAL_FLOOR_PRICE_AWARE and cheaper_slot_ahead):
@@ -2843,8 +2843,7 @@ _RULE_SYNTHESIS = {
     "peak_on_track":                "On track — target reachable in time",
     "peak_target_met":              "Peak target met — holding",
     "peak_solar_will_cover":        "Solar alone covers remaining gap",
-    "peak_solar_cover_survival":    "Solar covers gap but drain risk — gentle insurance",
-    "peak_survival_wait_for_sponge": "At floor, cheap sponge slot worth waiting for",
+    "peak_solar_cover_ride_floor":  "Solar covers the day — ride to floor, grid runs the house briefly, no grid charge",
     "peak_sponge_go_hard":          "In sponge, margin tight — fast charge",
     "peak_sponge_selfcons":         "In sponge — gentle charge, on track",
     "peak_opportunistic_topup":     "Opportunistic top-up toward seasonal ceiling",

@@ -651,7 +651,35 @@ if kwh_needed_85 ≤ 0                         →  hold (peak_solar_will_cover)
 **`battery_grid_charge_target` floor (added 2026-06-05):** In peak months before 3pm, `sensor.battery_grid_charge_target` is clamped to a minimum of 85% regardless of Solcast remaining forecast. Without this, the Solcast-optimistic formula could return 13% on a cloudy day (thinking solar will cover everything), causing `battery_autonomous_revert_target_reached` to fire immediately after autonomous mode is set (battery already above 13%). The 85% floor ensures the automation only stops charging when the demand-window target is actually met.
 
 
-### Rule 24 — Peak Survival Charge: Battery Won't Reach Solar Sponge
+### Rule 24 — Solar-Covered Day: Ride to Floor, Never Grid-Charge (was "Peak Survival Charge")
+
+**Changed 2026-12-01 (user decision): when net solar covers the 85% target, never grid-charge — not
+even if the battery will hit its 5% floor before Solar Sponge.**
+
+```
+if kwh_needed_85 ≤ 0 and soc < 85:            # net solar covers the day
+    drain_kw = max(home_load_kw − (solar_now_kw if now_h < 10 else 0), 0)
+    projected = soc − drain_kw × hours_to_sponge / 13.5 × 100
+    projected ≤ 5%  → hold  "peak_solar_cover_ride_floor"
+    otherwise       → hold  "peak_solar_will_cover"
+```
+
+**Why.** At the 5% reserve the Powerwall parks and the grid runs the house until solar ramps —
+typically ~0.5–1 kWh. The old rule instead charged toward **85%** ("gentle insurance"), pulling up
+to ~8 kWh from the grid that solar would supply free a few hours later, then exporting the surplus.
+Triggered on 2026-12-01 08:00 by a 20-min 2.8 kW breakfast load inflating the 30-min load average
+(1.45 kW) on a ~19 kWh solar day: grid-charged at 23% SoC while solar already exceeded real load.
+
+**Two parts:** (1) before 10am the drain projection nets current solar (it only rises through the
+morning; evening/overnight projections keep gross load); (2) the outcome is always a hold.
+**Rule 30 is exempt** for both holds (`SOLAR_COVERS_HOLDS`) — otherwise its ≤12% floor would
+re-create the same grid charge an hour later. Rule 38 overnight insurance never overrode these holds.
+
+**If the forecast is wrong:** `kwh_needed_85` uses the bias-corrected Solcast forecast; when solar is
+unreliable `kwh_needed_85 > 0` and Rule 13 deadline escalation applies instead, so the 85% demand-
+window guarantee does not depend on this rule.
+
+<details><summary>Previous version (2026-06-23 → 2026-12-01)</summary>
 
 **Added 2026-06-23.** If the battery is projected to drain below 5% (Powerwall floor) before Solar Sponge opens (10am), and the conditions for waiting (Rule 25) aren't met, charge now rather than risk a forced emergency charge at a higher price later.
 
@@ -677,7 +705,11 @@ gross load — afternoon solar says nothing about the overnight drain.
 
 **Why 85% target:** emergency charge in peak months must hit the demand-window target in one pass. Setting a lower target risks needing a second charge cycle.
 
-### Rule 25 — Peak Survival Wait: Sponge Is Close and Meaningfully Cheaper
+</details>
+
+### Rule 25 — RETIRED 2026-12-01 (Peak Survival Wait)
+
+It only chose between waiting and the Rule 24 survival charge; with Rule 24 never charging, there is nothing to wait for. Original text below for history.
 
 **Added 2026-06-23.** If the battery can barely survive to Solar Sponge AND the Sponge is ≤3 hours away AND is ≥5¢ cheaper than the current price, hold and wait. Charging now at 20¢ when Solar Sponge at 11¢ is 2.5h away costs more and locks the charger during the cheapest grid window.
 
