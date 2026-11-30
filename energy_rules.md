@@ -657,7 +657,8 @@ if kwh_needed_85 ≤ 0                         →  hold (peak_solar_will_cover)
 
 ```
 hours_to_sponge = max(10.0 − now_h, 0.0)
-projected_soc_at_sponge = soc − (home_load_kw × hours_to_sponge / 13.5 × 100)
+drain_kw = max(home_load_kw − (solar_now_kw if now_h < 10 else 0), 0)   # net of solar (2026-12-01)
+projected_soc_at_sponge = soc − (drain_kw × hours_to_sponge / 13.5 × 100)
 
 if kwh_needed_85 ≤ 0:          # solar covers gap to 85%
     if projected_soc ≤ 5%:     # but battery won't survive to sponge
@@ -666,6 +667,13 @@ if kwh_needed_85 ≤ 0:          # solar covers gap to 85%
 ```
 
 **Context this fires in:** overnight or early morning (7am) when battery drained during the night and Solar Sponge is too far away or not cheap enough to justify waiting.
+
+**Amended 2026-12-01 — drain is net of morning solar.** At 08:00 on 2026-12-01 a 20-min 2.8 kW
+breakfast load lifted the 30-min load average to 1.45 kW; the gross projection gave 1.5% at sponge and
+started a grid charge at 23% SoC while 0.88 kW of solar already exceeded the real 0.4 kW load, on a
+~19 kWh solar day. Before 10am the projection now subtracts current solar output (it only rises through
+the morning, so it's a conservative floor). Evening/overnight projections (peak-eve, Rule 35) keep the
+gross load — afternoon solar says nothing about the overnight drain.
 
 **Why 85% target:** emergency charge in peak months must hit the demand-window target in one pass. Setting a lower target risks needing a second charge cycle.
 

@@ -1984,7 +1984,15 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
                     hours_to_sponge = 0.0
                 else:
                     hours_to_sponge = (24.0 - now_h) + 10.0
-                projected_soc_at_sponge = soc - (home_load_kw * hours_to_sponge / USABLE_KWH * 100)
+                # Drain is load NET of solar already producing (Rule 24, amended 2026-12-01).
+                # Before 10am solar only rises, so current output is a conservative floor for the
+                # rest of the morning. On 2026-12-01 08:00 a 20-min 2.8 kW breakfast load lifted the
+                # 30-min average to 1.45 kW; gross projection gave 1.5% → grid survival charge at
+                # 23% SoC while 0.88 kW solar already exceeded the real 0.4 kW load. Evening
+                # (peak-eve) runs project overnight, where today's solar says nothing — keep gross.
+                _drain_solar_kw = solar_now if now_h < 10.0 else 0.0
+                _drain_kw = max(home_load_kw - _drain_solar_kw, 0.0)
+                projected_soc_at_sponge = soc - (_drain_kw * hours_to_sponge / USABLE_KWH * 100)
                 if projected_soc_at_sponge <= 5.0:
                     # Battery hits floor before Solar Sponge. But if Solar Sponge is close
                     # and meaningfully cheaper, it's still better to drain to the floor and

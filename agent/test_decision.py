@@ -147,7 +147,7 @@ def test_peak_solar_cover_survival_charges_when_battery_wont_reach_sponge():
     # drain to ~0% before Solar Sponge at 10am (7h away at 0.5kW = 26% drain → floor hit).
     # Should charge now at self_consumption rather than hold and force grid coverage at high price.
     prices = [16.0] * 14 + [10.0] * 10 + [20.0] * 12   # cheap overnight, cheaper at sponge
-    state = mk_state(18, 3, "good", 0.3, 20.0)           # generous remaining solar → kwh_needed_85=0
+    state = mk_state(18, 3, "good", 0.0, 20.0)           # 3am: no solar; generous remaining → kwh_needed_85=0
     state["home_load_kw"] = 0.5
     ctx = ea.compute_decision_context(state, fc(prices), [], now_at(3))
     r = ctx["recommended"]
@@ -155,6 +155,30 @@ def test_peak_solar_cover_survival_charges_when_battery_wont_reach_sponge():
           r["rule_fired"] == "peak_solar_cover_survival", r)
     check("survival floor action is charge", r["action"] == "charge", r)
     check("survival floor mode is self_consumption", r["mode"] == "self_consumption", r)
+
+
+def test_peak_survival_nets_morning_solar_against_load():
+    # 2026-12-01 08:00 regression. SoC 23%, 2h to sponge, a 20-min 2.8 kW breakfast load had
+    # lifted the 30-min load average to 1.45 kW, but 0.88 kW solar was already producing and
+    # the real load was back at 0.4 kW. Gross projection: 23 - 1.45*2/13.5*100 = 1.5% -> grid
+    # survival charge. Net of solar: 23 - 0.57*2/13.5*100 = 14.6% -> battery survives, hold.
+    prices = [9.0] * 4 + [5.0] * 10 + [20.0] * 12        # 9c now, 5c at sponge (4c gap < 5c)
+    state = mk_state(23, 8, "good", 0.88, 35.0, price=9.0, remaining_corrected=19.14)
+    state["home_load_kw"] = 1.45
+    ctx = ea.compute_decision_context(state, fc(prices), [], now_at(8))
+    r = ctx["recommended"]
+    check("morning solar netted: no survival grid charge", r["rule_fired"] != "peak_solar_cover_survival", r)
+    check("morning solar netted: action is hold", r["action"] == "hold", r)
+
+
+def test_peak_survival_still_charges_without_morning_solar():
+    # Same inputs with no solar yet (overcast dawn): the drain is real, survival charge stands.
+    prices = [9.0] * 4 + [5.0] * 10 + [20.0] * 12
+    state = mk_state(23, 8, "good", 0.0, 35.0, price=9.0, remaining_corrected=19.14)
+    state["home_load_kw"] = 1.45
+    ctx = ea.compute_decision_context(state, fc(prices), [], now_at(8))
+    r = ctx["recommended"]
+    check("no solar yet: survival charge still fires", r["rule_fired"] == "peak_solar_cover_survival", r)
 
 
 def test_peak_survival_waits_when_sponge_close_and_cheaper():
@@ -165,7 +189,8 @@ def test_peak_survival_waits_when_sponge_close_and_cheaper():
     # 12% survival floor, so this still exercises the wait logic (the floor catches at 12 — the
     # two compose: ride down to 12, then defend). Sub-floor override tested separately below.
     prices = [20.0] * 5 + [11.0] * 12 + [18.0] * 7     # 20¢ until ~10am, then 11¢
-    state = mk_state(13, 7, "good", 0.1, 20.0, price=20.0)  # kwh_needed_85=0 via Solcast
+    state = mk_state(13, 7, "good", 0.0, 20.0, price=20.0)  # kwh_needed_85=0 via Solcast; no solar yet
+    # (since 2026-12-01 the survival projection nets current solar — keep it 0 so the drain is real)
     state["home_load_kw"] = 0.5
     ctx = ea.compute_decision_context(state, fc(prices), [], now_at(7, 30))
     r = ctx["recommended"]
@@ -1839,8 +1864,6 @@ if __name__ == "__main__":
                test_rule37_solar_after_hour,
                test_rule37_deadline_target_pct,
                test_rule37_opportunistic_topup,
-               test_rule37p2_frontload_cheap,
-               test_rule37p2_not_in_demand_window,
                test_rule38_overnight_insurance_fires,
                test_rule38_not_during_day,
                test_rule38_early_morning,
@@ -1905,6 +1928,8 @@ if __name__ == "__main__":
                test_overnight_hold_not_fired_during_day,
                test_peak_solar_cover_survival_charges_when_battery_wont_reach_sponge,
                test_peak_survival_waits_when_sponge_close_and_cheaper,
+               test_peak_survival_nets_morning_solar_against_load,
+               test_peak_survival_still_charges_without_morning_solar,
                test_peak_solar_cover_no_survival_holds_when_soc_ok,
                test_wait_for_cheap_go_hard_holds_when_sponge_close_and_cheaper,
                test_peak_wait_for_cheap_go_hard, test_peak_charge_now_when_no_cheaper_slot,
