@@ -80,7 +80,16 @@ See `NETWORK.md` (gitignored) for IPs, MACs, and device-specific details. Key ar
 - `sensor.solcast_pv_forecast_forecast_next_hour` — expected generation next hour in **Wh** (÷1000 for kWh)
 - `sensor.solcast_pv_forecast_forecast_remaining_today` — remaining today in **kWh** (no conversion)
 
-The agent compares `forecast_this_hour` (hourly aggregate, more stable) against `sensor.solaredge_current_power` (actual inverter W) to determine forecast accuracy: `good` / `poor` / `unreliable`. On an unreliable forecast, `remaining_today` is ignored and the agent treats it as a zero-solar day. `forecast_next_hour` gives forward-looking context — if next hour is also low, don't wait for solar to improve.
+The agent compares `forecast_this_hour` (hourly aggregate, more stable) against `sensor.solar_power_w` (actual solar W, from the Powerwall gateway — real-time, local) to determine forecast accuracy: `good` / `poor` / `unreliable`. On an unreliable forecast, `remaining_today` is ignored and the agent treats it as a zero-solar day. `forecast_next_hour` gives forward-looking context — if next hour is also low, don't wait for solar to improve.
+
+**SolarEdge data — SolarEdge ONE (since 2026-12-01)**: the built-in `solaredge` integration
+(old monitoring API, `sensor.solaredge_*`) stopped working and was **deleted** 2026-12-01. Replaced by
+the HACS integration **SolarEdge ONE** (OAuth; redirect = HA's tunnel URL + `/auth/solaredge_one/callback` — exact URL in `NETWORK.md`),
+entities `sensor.solaredge_one_*` / `sensor.solaredge_one_inverter_*`. It is cloud-polled on a
+**credit budget** (2,000/month) so it refreshes only every ~30–40 min — use it for production totals,
+inverter/optimiser health and alerts, **never as a live solar input**. Its consumption/grid sensors
+just mirror production (no SolarEdge meter on site) — ignore them. Live solar = Powerwall
+(`sensor.solar_power_w` W / `sensor.tesla_powerwall_2_solar_power` kW). Dashboard: Energy Agent → **Solar** view.
 
 **Home load smoothing**: `sensor.home_load_30min_average`
 - Instantaneous `load_power` spiked from stove/kettle and distorted the solar shortfall forecast
