@@ -359,7 +359,7 @@ Use `Eco+` as the default (charges only from actual solar export past the meter)
 | `sensor.solcast_pv_forecast_forecast_this_hour` | Wh (÷1000 = kWh ≈ avg kW) | Primary accuracy reference — hourly aggregate is more stable than instantaneous |
 | `sensor.solcast_pv_forecast_forecast_next_hour` | Wh (÷1000 = kWh) | Forward-looking — tells agent whether solar is improving or staying low |
 | `sensor.solcast_pv_forecast_power_now` | W (÷1000 = kW) | Secondary instantaneous reference |
-| `sensor.solar_power_w` | W (÷1000 = kW) | Actual solar output, read locally from the Powerwall gateway (no SolarEdge cloud dependency — SolarEdge API V1 was retired Nov 2026) |
+| `sensor.solar_power_w` | W (÷1000 = kW) | Actual solar output, read locally from the Powerwall gateway (no SolarEdge cloud dependency). SolarEdge's V1 monitoring API, which HA's `sensor.solaredge_*` entities use, has a published sunset of 2026-11-03 but was still answering on 2026-11-30 — on borrowed time; V2 needs OAuth |
 
 **Accuracy is measured against the *bias-corrected* forecast, not raw Solcast (2026-07-24).**
 Solcast over-forecasts this flat roof by ~7× at 08:00 and ~6× at 09:00 in winter, so raw
