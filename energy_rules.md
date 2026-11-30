@@ -352,14 +352,14 @@ Use `Eco+` as the default (charges only from actual solar export past the meter)
 
 ### Rule 11 — Solcast vs Inverter Cross-Check
 - During solar hours (9am–5pm), compare Solcast's hourly forecast against the inverter's actual output every 30 minutes
-- The agent computes a `forecast_accuracy` label from three Solcast sensors and the SolarEdge inverter:
+- The agent computes a `forecast_accuracy` label from three Solcast sensors and actual solar output (Powerwall gateway):
 
 | Sensor | Unit | Use |
 |--------|------|-----|
 | `sensor.solcast_pv_forecast_forecast_this_hour` | Wh (÷1000 = kWh ≈ avg kW) | Primary accuracy reference — hourly aggregate is more stable than instantaneous |
 | `sensor.solcast_pv_forecast_forecast_next_hour` | Wh (÷1000 = kWh) | Forward-looking — tells agent whether solar is improving or staying low |
 | `sensor.solcast_pv_forecast_power_now` | W (÷1000 = kW) | Secondary instantaneous reference |
-| `sensor.solaredge_current_power` | W (÷1000 = kW) | Actual inverter output |
+| `sensor.solar_power_w` | W (÷1000 = kW) | Actual solar output, read locally from the Powerwall gateway (no SolarEdge cloud dependency — SolarEdge API V1 was retired Nov 2026) |
 
 **Accuracy is measured against the *bias-corrected* forecast, not raw Solcast (2026-07-24).**
 Solcast over-forecasts this flat roof by ~7× at 08:00 and ~6× at 09:00 in winter, so raw

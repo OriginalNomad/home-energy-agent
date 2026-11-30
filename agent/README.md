@@ -32,7 +32,7 @@ Edit `energy_agent.py` and fill in:
 
 Verify entity IDs in the `ENTITIES` dict, especially:
 - `ev_soc` — Polestar sensor ID varies by integration version
-- `solar_power` — SolarEdge sensor name
+- `solar_power` — actual solar output in W (this site: `sensor.solar_power_w` from the Powerwall gateway)
 - Solcast sensors — attribute keys differ between integration versions
 
 ## Test before scheduling

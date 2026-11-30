@@ -386,7 +386,7 @@ def get_current_state() -> dict:
     _solar_raw      = ha_state(ENTITIES["solar_power"])
     _solar_unavail  = _solar_raw in ("unavailable", "unknown")
     if _solar_unavail:
-        print("WARNING: sensor.solaredge_current_power is unavailable in HA — "
+        print(f"WARNING: {ENTITIES['solar_power']} is unavailable in HA — "
               "solar reading will be 0; zero-solar cycle NOT counted.", file=sys.stderr)
 
     # Control inputs are range-checked before anything reads them — these drive
@@ -444,7 +444,7 @@ def get_current_state() -> dict:
             "fit_descriptor":   ha_state(ENTITIES["fit_descriptor"]),
         },
         "solar": {
-            # Unit notes: solaredge_current_power=W, solcast_power_now=W, this_hour=Wh, next_hour=Wh
+            # Unit notes: solar_power_w=W, solcast_power_now=W, this_hour=Wh, next_hour=Wh
             # remaining_today is natively kWh (no conversion needed)
             # sensor_unavailable=True means HA returned "unavailable"/"unknown" — treat differently
             # from genuine zero production; do NOT count as a zero-solar cycle.

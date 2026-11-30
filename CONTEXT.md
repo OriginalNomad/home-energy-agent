@@ -80,7 +80,7 @@ See `NETWORK.md` (gitignored) for IPs, MACs, and device-specific details. Key ar
 - `sensor.solcast_pv_forecast_forecast_next_hour` — expected generation next hour in **Wh** (÷1000 for kWh)
 - `sensor.solcast_pv_forecast_forecast_remaining_today` — remaining today in **kWh** (no conversion)
 
-The agent compares `forecast_this_hour` (hourly aggregate, more stable) against `sensor.solaredge_current_power` (actual inverter W) to determine forecast accuracy: `good` / `poor` / `unreliable`. On an unreliable forecast, `remaining_today` is ignored and the agent treats it as a zero-solar day. `forecast_next_hour` gives forward-looking context — if next hour is also low, don't wait for solar to improve.
+The agent compares `forecast_this_hour` (hourly aggregate, more stable) against `sensor.solar_power_w` (actual solar W, from the Powerwall gateway — local, no SolarEdge cloud) to determine forecast accuracy: `good` / `poor` / `unreliable`. On an unreliable forecast, `remaining_today` is ignored and the agent treats it as a zero-solar day. `forecast_next_hour` gives forward-looking context — if next hour is also low, don't wait for solar to improve.
 
 **Home load smoothing**: `sensor.home_load_30min_average`
 - Instantaneous `load_power` spiked from stove/kettle and distorted the solar shortfall forecast
