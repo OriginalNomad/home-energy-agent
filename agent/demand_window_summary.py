@@ -19,6 +19,7 @@ a short cron (hourly) to keep the sensor alive between the daily 21:05 recompute
 """
 
 import argparse
+import calendar
 import json
 import os
 import sys
@@ -66,6 +67,7 @@ TZ = pytz.timezone("Australia/Sydney")
 JSONL  = Path(__file__).parent / "daily_energy.jsonl"
 ENTITY = "sensor.demand_window_monitor"
 ROLLING_DAYS = 30
+PREVIOUS_MONTHS = 3
 
 
 def load_records() -> list[dict]:
@@ -106,6 +108,29 @@ def build_summary(records: list[dict]) -> dict:
     month_peak_kw = round(max(month_peaks), 3) if month_peaks else 0.0
     month_cost_est = demand_cost_estimate(month_peak_kw)
 
+    # The 3 calendar months before this one, newest first, for the card's
+    # "previous months" line. Off-peak months (Apr/May/Sep/Oct) carry no
+    # demand charge, so peak_month=False and the card labels them as such.
+    previous_months = []
+    y, m = now.year, now.month
+    for _ in range(PREVIOUS_MONTHS):
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+        ym = f"{y:04d}-{m:02d}"
+        recs = [r for r in records if r.get("date", "").startswith(ym)]
+        peak_recs = [r for r in recs if r.get("peak_day")]
+        worst = max(peak_recs, key=lambda r: dw(r).get("peak_30min_import_kw", 0) or 0,
+                    default=None)
+        kw = round(dw(worst).get("peak_30min_import_kw", 0) or 0, 3) if worst else 0.0
+        previous_months.append({
+            "month": ym,
+            "days_in_month": calendar.monthrange(y, m)[1],
+            "has_data": bool(recs),
+            "peak_month": bool(peak_recs),
+            "peak_kw": kw,
+            "peak_date": worst["date"] if worst else None,
+            "status": classify_demand(kw) if worst else None,
+        })
+
     peak_days = [r for r in recent if r.get("peak_day")]
     days_passed   = sum(1 for r in peak_days if status_of(r) == "pass")
     days_marginal = sum(1 for r in peak_days if status_of(r) == "marginal")
@@ -138,6 +163,7 @@ def build_summary(records: list[dict]) -> dict:
         "last_date": last.get("date"),
         "last_status": last_status,
         "days": days,
+        "previous_months": previous_months,
     }
 
 
