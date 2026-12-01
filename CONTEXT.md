@@ -670,6 +670,19 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 ## What to watch for
 
+**Open from 2026-12-01 — watch these first:**
+
+- **Rule 24 "never grid-charge on a solar-covered day".** When the corrected forecast covers the 85%
+  target (`kwh_needed_85 ≤ 0`) the agent now always holds — at low morning SoC it rides to the 5% floor
+  (`peak_solar_cover_ride_floor`) and lets the grid run the house briefly instead of charging. Rule 25 is
+  retired; Rule 30's ≤12% floor is exempt for these holds (`SOLAR_COVERS_HOLDS`). **Watch the next
+  low-SoC sunny peak morning:** no grid charge, then solar fills to 85% by 2:55pm. If a forecast miss
+  leaves it short, Rule 13's deadline escalation should catch it — check that it did.
+- **Test suite runs again.** `agent/test_decision.py` had been crashing at startup since 2026-08-21;
+  fixed. 259 pass, 1 pre-existing Rule 37 failure (in todo).
+- **Arlo (non-energy) added to HA** via HACS `hass-aarlo` (separate Arlo account, IMAP 2FA). Four
+  cameras in their own areas; per-camera status sections on the Home dashboard Overview.
+
 **Open from 2026-08-06 — watch these first:**
 
 - **Rule 30 is now price-aware (ride-to-5%).** `survival_floor_defend` no longer force-charges a
