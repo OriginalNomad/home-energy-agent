@@ -1360,7 +1360,7 @@
         message: >
           {% set stale_threshold = 7200 %}
           {% set sensors = [
-            ('SolarEdge inverter',    'sensor.solaredge_current_power'),
+            ('SolarEdge ONE',         'sensor.solaredge_one_current_power'),
             ('Tessie SoC',            'sensor.tessie_powerwall_charge'),
             ('Solcast remaining',     'sensor.solcast_pv_forecast_forecast_remaining_today'),
             ('Solcast power now',     'sensor.solcast_pv_forecast_power_now'),
