@@ -2990,6 +2990,17 @@ def run_agent(dry_run: bool = False):
 
     # ------------------------------------------------------------------------------------
 
+    # Weather display sensors (sensor.weather_*) — refreshed every cycle. They used to be pushed
+    # only when the LLM chose to call get_weather_forecast() (overnight), so after any HA
+    # restart they stayed missing; the startup restore automation can't run python in the HA
+    # container. Display + logging only (also fills tomorrow_solar_outlook in the cycle log);
+    # control never reads them, so a failure here is non-fatal. Not gated by dry_run: it
+    # writes display state, not control.
+    try:
+        get_weather_forecast()
+    except Exception as _exc:
+        print(f"  Warning: weather forecast fetch failed: {_exc}", file=sys.stderr)
+
     # Deterministic decision layer — always computed.
     # When DETERMINISTIC_AUTHORITATIVE=True: executes actions directly, LLM gets narrative-only prompt.
     # When False: injects verdict as REFERENCE ONLY, LLM remains in control (legacy shadow mode).
