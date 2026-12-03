@@ -672,6 +672,14 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 **Open from 2026-12-01 — watch these first:**
 
+- **SmartShift handoff MVP (2026-12-03, Rule 39 — trial, review then keep or revert).** Arm
+  `input_boolean.smartshift_handoff_armed`; at `input_datetime.smartshift_handoff_start` (21:00) HA turns
+  `input_boolean.smartshift_handoff` ON → the agent's Tessie setters no-op and 19 Powerwall-writing automations
+  (each tagged `# SMARTSHIFT-MVP`) stand down; you switch SmartShift ON in the Amber app (phone prompt). At the
+  end time (22:00) or after 3 h it hands back (self_consumption, reserve 5%) and prompts you to switch SmartShift
+  OFF. Refused inside 3–9pm in peak months; `battery_pre_demand_window_reset` deliberately NOT gated; both
+  booleans `initial: off` (restart cancels). **Rollback:** `git revert` the SmartShift MVP commit + deploy.
+  First run: 2026-12-03 evening spike (FIT $21–24, 21:00–22:00).
 - **Rule 24 "never grid-charge on a solar-covered day".** When the corrected forecast covers the 85%
   target (`kwh_needed_85 ≤ 0`) the agent now always holds — at low morning SoC it rides to the 5% floor
   (`peak_solar_cover_ride_floor`) and lets the grid run the house briefly instead of charging. Rule 25 is

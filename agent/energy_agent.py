@@ -684,7 +684,35 @@ def get_weather_forecast() -> dict:
     return result
 
 
+# SMARTSHIFT-MVP (2026-12-03) — Amber SmartShift handoff for a price-spike window.
+# While input_boolean.smartshift_handoff is ON, Amber controls the Powerwall and this
+# agent must not write to it. Gated here, in the two Tessie setters, so EVERY write path
+# (rule layer, LLM tools, demand-window guard) stands down. HA refuses to turn the handoff
+# on inside the 3–9pm demand window and hands back at a set end time; on top of that, a
+# handoff ON for > SMARTSHIFT_HANDOFF_MAX_HOURS is ignored here, so a stuck switch can't
+# strand the agent. Fails toward agent control: unreachable/unknown/undefined → not handed off.
+# Rollback: revert the commit that added this block (see todo.md → SmartShift MVP).
+SMARTSHIFT_HANDOFF_ENTITY = "input_boolean.smartshift_handoff"
+SMARTSHIFT_HANDOFF_MAX_HOURS = 3.0
+
+
+def _smartshift_handoff_active() -> bool:
+    try:
+        obj = ha_get(SMARTSHIFT_HANDOFF_ENTITY)
+        if str(obj.get("state") or "").lower() != "on":
+            return False
+        held_h = (datetime.now(SYDNEY_TZ)
+                  - datetime.fromisoformat(obj["last_changed"])).total_seconds() / 3600.0
+        return held_h <= SMARTSHIFT_HANDOFF_MAX_HOURS
+    except Exception:
+        return False
+
+
 def set_powerwall_reserve(percent: int) -> str:
+    if _smartshift_handoff_active():
+        msg = f"set_powerwall_reserve({percent}%) SKIPPED — SmartShift handoff active (Amber in control)"
+        print(f"  {msg}", file=sys.stderr)
+        return msg
     r = requests.post(
         f"https://api.tessie.com/api/1/energy_sites/{TESSIE_SITE_ID}/backup",
         headers={"Authorization": f"Bearer {TESSIE_TOKEN}", "Content-Type": "application/json"},
@@ -696,6 +724,10 @@ def set_powerwall_reserve(percent: int) -> str:
 
 
 def set_powerwall_mode(mode: str) -> str:
+    if _smartshift_handoff_active():   # SMARTSHIFT-MVP
+        msg = f"set_powerwall_mode({mode}) SKIPPED — SmartShift handoff active (Amber in control)"
+        print(f"  {msg}", file=sys.stderr)
+        return msg
     r = requests.post(
         f"https://api.tessie.com/api/1/energy_sites/{TESSIE_SITE_ID}/operation",
         headers={"Authorization": f"Bearer {TESSIE_TOKEN}", "Content-Type": "application/json"},

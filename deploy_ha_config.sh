@@ -68,7 +68,7 @@ fi
 echo "→ reloading (no restart)"
 ssh "$PI" "cd \$HOME/home-energy-agent/agent && ../agent/venv/bin/python -c \"
 import energy_agent as ea
-for dom in ['input_boolean','input_number','input_text','template','automation']:
+for dom in ['input_boolean','input_number','input_text','input_datetime','template','automation']:
     ea.ha_service(dom,'reload',{}); print('   reloaded', dom)
 \""
 

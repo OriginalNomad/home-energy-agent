@@ -46,6 +46,9 @@
     - trigger: state
       entity_id: input_boolean.agent_active
       to: "off"
+  conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
   actions:
     - action: rest_command.powerwall_set_mode
       data:
@@ -70,6 +73,9 @@
   triggers:
     - trigger: homeassistant
       event: start
+  conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
   actions:
     - action: rest_command.powerwall_set_backup_reserve
       data:
@@ -92,6 +98,8 @@
     - trigger: time
       at: "09:30:00"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: numeric_state
       entity_id: sensor.tesla_powerwall_2_charge
       below: 95
@@ -162,6 +170,8 @@
       entity_id: sensor.amber_in_cheap_window
       to: "True"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: time
       after: "09:45:00"
       before: "14:00:00"
@@ -247,6 +257,8 @@
     - trigger: time_pattern
       minutes: "/30"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: state
       entity_id: sensor.amber_in_cheap_window
       state: "True"
@@ -306,6 +318,8 @@
       entity_id: sensor.amber_in_cheap_window
       to: "False"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: state
       entity_id: sensor.powerwall_mode
       state: "autonomous"
@@ -344,6 +358,8 @@
            states('input_number.battery_decision_grid_target') | int(85) }}
       for: "00:00:30"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: state
       entity_id: sensor.powerwall_mode
       state: "autonomous"
@@ -387,6 +403,8 @@
       below: -0.1
       for: "00:00:30"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: state
       entity_id: sensor.powerwall_mode
       state: "autonomous"
@@ -431,6 +449,8 @@
         {{ target > reserve + 5 }}
       for: "00:02:00"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: time
       after: "09:00:00"
       before: "14:00:00"
@@ -480,6 +500,8 @@
       entity_id: sensor.amber_in_cheap_window
       to: "False"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: numeric_state
       entity_id: sensor.tesla_powerwall_2_backup_reserve
       above: 5
@@ -513,6 +535,8 @@
       entity_id: sensor.tesla_powerwall_2_charge
       above: 94
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     # Only reset if we're actually in a 'force charging' state (reserve is high)
     - condition: numeric_state
       entity_id: sensor.tesla_powerwall_2_backup_reserve
@@ -594,6 +618,8 @@
     - trigger: time
       at: "21:00:00"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: template
       value_template: "{{ now().month in [11, 12, 1, 2, 3, 6, 7, 8] }}"
   actions:
@@ -679,6 +705,8 @@
     - trigger: time
       at: "22:00:00"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: and
       conditions:
         # Battery projected too low to last overnight (< 26% at 10pm)
@@ -713,6 +741,8 @@
     - trigger: time
       at: "06:00:00"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: numeric_state
       entity_id: sensor.tesla_powerwall_2_backup_reserve
       above: 5
@@ -734,6 +764,8 @@
       entity_id: sensor.1a_wigram_road_glebe_general_price
       below: 0
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     # Rule 2: never trigger grid import during demand window
     - condition: state
       entity_id: binary_sensor.1a_wigram_road_glebe_demand_window
@@ -769,6 +801,8 @@
       entity_id: sensor.1a_wigram_road_glebe_general_price
       above: 0
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     # Only reset if we were in negative-price charging mode
     - condition: numeric_state
       entity_id: sensor.tesla_powerwall_2_backup_reserve
@@ -807,6 +841,8 @@
     - trigger: time
       at: "01:00:00"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: and
       conditions:
         # Winter months only: June=6, July=7, August=8
@@ -851,6 +887,8 @@
     - trigger: time
       at: "07:00:00"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: and
       conditions:
         # Cloudy day: Solcast forecasts less than 10 kWh for today
@@ -957,6 +995,8 @@
     - trigger: time_pattern
       minutes: "/30"
   conditions:
+    - condition: template   # SMARTSHIFT-MVP — stand down while Amber SmartShift has the Powerwall
+      value_template: "{{ not is_state('input_boolean.smartshift_handoff', 'on') }}"
     - condition: numeric_state
       entity_id: sensor.tessie_powerwall_charge
       below: 5
@@ -1390,3 +1430,131 @@
           {% endfor %}
           {% endif %}
 
+
+# ═════════════════════════════════════════════════════════════
+# SMARTSHIFT-MVP (2026-12-03) — hand the Powerwall to Amber SmartShift
+# for a price-spike window, then take it back. MVP for review.
+#   Arm:   input_boolean.smartshift_handoff_armed (start/end in input_datetime.smartshift_handoff_*)
+#   While input_boolean.smartshift_handoff is ON: the agent's Tessie setters no-op and the
+#   19 Powerwall-writing automations above carry a "# SMARTSHIFT-MVP" condition and stand down.
+#   NOT gated: battery_pre_demand_window_reset (14:55, Rule 2). The handoff is refused inside
+#   the 3–9pm demand window in peak months, and capped at 3 h.
+#   SmartShift itself is switched ON/OFF by hand in the Amber app (no public API) — HA tells you when.
+#   Rollback: revert the commit (todo.md → SmartShift MVP) and redeploy.
+# ═════════════════════════════════════════════════════════════
+- id: smartshift_handoff_begin
+  alias: "SmartShift MVP: Begin handoff at start time (if armed)"
+  description: "Hand the Powerwall to Amber SmartShift — agent + Powerwall automations stand down"
+  mode: single
+  triggers:
+    - trigger: time
+      at: input_datetime.smartshift_handoff_start
+  conditions:
+    - condition: state
+      entity_id: input_boolean.smartshift_handoff_armed
+      state: "on"
+  actions:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.smartshift_handoff
+    # The refuse automation below turns it straight back off if this is inside the demand window.
+    - delay: "00:00:02"
+    - condition: state
+      entity_id: input_boolean.smartshift_handoff
+      state: "on"
+    - action: notify.mobile_app_simons_iphone_15
+      data:
+        title: "⚡ Switch SmartShift ON now"
+        message: >
+          Handoff started — the agent and HA battery automations have stood down until
+          {{ states('input_datetime.smartshift_handoff_end')[:5] }}. Turn SmartShift ON in the Amber app.
+          Feed-in now {{ (states('sensor.1a_wigram_road_glebe_feed_in_price') | float(0) * 100) | round(0) }}¢,
+          battery {{ states('sensor.tessie_powerwall_charge') | int(0) }}%.
+        data:
+          push:
+            interruption-level: time-sensitive
+    - action: persistent_notification.create
+      data:
+        notification_id: smartshift_handoff
+        title: "⚡ SmartShift handoff ACTIVE"
+        message: >
+          Started {{ now().strftime('%H:%M') }} — battery {{ states('sensor.tessie_powerwall_charge') | int(0) }}%.
+          Turn SmartShift ON in the Amber app. Hand-back at {{ states('input_datetime.smartshift_handoff_end')[:5] }}.
+
+- id: smartshift_handoff_refuse_in_demand_window
+  alias: "SmartShift MVP: Refuse handoff inside the demand window"
+  description: "Rule 2 — SmartShift doesn't know the EA116 demand window; never hand over 3–9pm in peak months"
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: input_boolean.smartshift_handoff
+      to: "on"
+  conditions:
+    - condition: template
+      value_template: "{{ now().month in [11, 12, 1, 2, 3, 6, 7, 8] and 15 <= now().hour < 21 }}"
+  actions:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.smartshift_handoff
+    - action: persistent_notification.create
+      data:
+        notification_id: smartshift_handoff
+        title: "⛔ SmartShift handoff refused"
+        message: "Not allowed during the 3–9pm demand window (Rule 2). Earliest start is 21:00."
+
+- id: smartshift_handoff_end
+  alias: "SmartShift MVP: End handoff at end time (or after 3 h)"
+  description: "Turns the handoff off; the hand-back automation then restores agent control"
+  mode: single
+  triggers:
+    - trigger: time
+      at: input_datetime.smartshift_handoff_end
+    - trigger: state
+      entity_id: input_boolean.smartshift_handoff
+      to: "on"
+      for: "03:00:00"
+  conditions:
+    - condition: state
+      entity_id: input_boolean.smartshift_handoff
+      state: "on"
+  actions:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.smartshift_handoff
+
+- id: smartshift_handoff_handback
+  alias: "SmartShift MVP: Hand back to the agent"
+  description: "On handoff OFF (end time, cap, or manual): self_consumption + reserve 5%, disarm, tell user to turn SmartShift off"
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: input_boolean.smartshift_handoff
+      from: "on"
+      to: "off"
+  actions:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.smartshift_handoff_armed
+    - action: rest_command.powerwall_set_mode
+      data:
+        mode: self_consumption
+    - action: rest_command.powerwall_set_backup_reserve
+      data:
+        percent: 5
+    - action: notify.mobile_app_simons_iphone_15
+      data:
+        title: "🔁 Switch SmartShift OFF now"
+        message: >
+          Handoff ended — the agent has the battery back (self_consumption, reserve 5%).
+          Turn SmartShift OFF in the Amber app, or Amber and the agent will both drive the Powerwall overnight.
+          Battery {{ states('sensor.tessie_powerwall_charge') | int(0) }}%.
+        data:
+          push:
+            interruption-level: time-sensitive
+    - action: persistent_notification.create
+      data:
+        notification_id: smartshift_handoff
+        title: "🔁 SmartShift handoff ended"
+        message: >
+          Ended {{ now().strftime('%H:%M') }} — battery {{ states('sensor.tessie_powerwall_charge') | int(0) }}%.
+          Agent back in control. Turn SmartShift OFF in the Amber app.

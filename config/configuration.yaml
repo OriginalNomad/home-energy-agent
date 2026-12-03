@@ -94,6 +94,19 @@ input_boolean:
     name: "Agent Narrative"
     initial: on
     icon: mdi:message-text
+  # SMARTSHIFT-MVP (2026-12-03) — hand the Powerwall to Amber SmartShift for a spike window.
+  # Arm it for tonight; at the start time HA turns the handoff ON (agent + ~20 Powerwall
+  # automations stand down) and tells you to switch SmartShift ON in the Amber app; at the
+  # end time it hands back (self_consumption, reserve 5%) and tells you to switch it OFF.
+  # Both `initial: off` → any HA restart cancels the handoff (fails toward agent control).
+  smartshift_handoff_armed:
+    name: "SmartShift handoff — armed"
+    initial: off
+    icon: mdi:timer-sand
+  smartshift_handoff:
+    name: "SmartShift handoff — Amber in control"
+    initial: off
+    icon: mdi:swap-horizontal-bold
 
 input_select:
   billing_period:
@@ -139,6 +152,16 @@ input_datetime:
     name: "Billing — End date"
     has_date: true
     has_time: false
+  smartshift_handoff_start:   # SMARTSHIFT-MVP — never earlier than 21:00 in peak months (enforced)
+    name: "SmartShift handoff — start"
+    has_date: false
+    has_time: true
+    initial: "21:00"
+  smartshift_handoff_end:     # SMARTSHIFT-MVP
+    name: "SmartShift handoff — end"
+    has_date: false
+    has_time: true
+    initial: "22:00"
 
 input_number:
   battery_decision_soc:

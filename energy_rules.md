@@ -1397,3 +1397,31 @@ On a day where grid price is cheap AND solar is about to disappear (visible in S
 
 **Resolution path:**
 This is the core problem that Model Predictive Control (MPC) solves. A proper MPC implementation would combine Solcast solar forecast + Amber price forecast + current SoC to compute an optimal charge schedule with explicit rate targets. Requires either: (a) Tesla Fleet API with finer control, or (b) a third-party battery controller that accepts charge rate commands.
+
+
+### Rule 39 — SmartShift handoff for a price-spike window 🧪 MVP (2026-12-03)
+
+**Why:** our only Powerwall controls (reserve + mode via Tessie) can't make the battery export on demand —
+self_consumption never exports battery, autonomous exports on Tesla's own tariff and is killed in 30 s by the
+export safety net, and Tessie exposes no grid-export setting. Amber SmartShift *is* built to sell into spikes.
+So for a known spike window we step aside and let Amber drive.
+
+**How:** `input_boolean.smartshift_handoff` (ON = Amber in control). While ON: the agent's `set_powerwall_reserve`
+/ `set_powerwall_mode` no-op (ignored if ON > 3 h; fails toward agent control), and 19 Powerwall-writing HA
+automations carry `{{ not is_state('input_boolean.smartshift_handoff','on') }}` (tag `# SMARTSHIFT-MVP`).
+Scheduling: arm `smartshift_handoff_armed`; start/end in `input_datetime.smartshift_handoff_start/end`
+(defaults 21:00/22:00). SmartShift itself is toggled by hand in the Amber app — HA sends time-sensitive phone
+prompts at start and hand-back.
+
+**Guards:** never inside the 3–9pm demand window in peak months (refuse automation — SmartShift doesn't know
+EA116 and could pre-charge or import into the window); `battery_pre_demand_window_reset` is not gated; 3 h cap;
+`initial: off` on both booleans so an HA restart cancels; hand-back sets self_consumption + reserve 5% and disarms.
+Set SmartShift's own backup reserve to ~10–15% in the Amber app.
+
+**Economics (2026-12-03 forecast):** ~3.3 kW net export for the hour at $21–24 FIT ≈ $75; break-even sell price
+≈ 40¢ (20¢ buy-back ÷ 0.9 + ~15¢ wear). Practical arm threshold ≈ $1/kWh forecast FIT outside the window.
+
+**Status:** trial. Review tonight's run (export kW, SoC at 22:00, any import, Amber reserve/mode left behind),
+then keep and generalise (auto-arm on forecast spike) or revert the commit. Supersedes Rule 10's "not worth
+building" only if the review is positive.
+
