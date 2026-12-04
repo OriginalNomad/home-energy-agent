@@ -117,8 +117,9 @@ def test_detectors():
 def test_peak_sunny_holds():
     # SoC=60%, generous solar remaining, reliable forecast → solar covers gap → hold.
     # rule_fired should be "peak_solar_will_cover" (not "peak_target_met" — SoC not at 85% yet).
+    # remaining=10.0 accounts for Rule 40 home load floor (1.2 kW * 3.9h ≈ 4.7 kWh deducted).
     ctx = ea.compute_decision_context(
-        mk_state(60, 11, "good", 3.2, 8.0), flat(16), [], now_at(11))
+        mk_state(60, 11, "good", 3.2, 10.0), flat(16), [], now_at(11))
     check("peak sunny -> hold", ctx["recommended"]["action"] == "hold", ctx["recommended"])
     check("peak sunny solar_will_cover (not target_met)", ctx["recommended"]["rule_fired"] == "peak_solar_will_cover",
           ctx["recommended"])
@@ -146,8 +147,9 @@ def test_peak_solar_cover_rides_to_floor_instead_of_grid_charging():
     # SoC=18%, 3am, solar forecast covers the gap (kwh_needed_85=0) but the battery will drain
     # to its floor before Solar Sponge (7h at 0.5 kW ≈ 26%). Decided 2026-12-01: on a solar-covered
     # day NEVER grid-charge for this — ride to the 5% reserve, grid runs the house until solar.
+    # remaining=25 accounts for Rule 40 home load floor (1.2 kW * 11.9h ≈ 14.3 kWh deducted).
     prices = [16.0] * 14 + [10.0] * 10 + [20.0] * 12
-    state = mk_state(18, 3, "good", 0.0, 20.0)           # 3am: no solar; generous remaining → kwh_needed_85=0
+    state = mk_state(18, 3, "good", 0.0, 25.0)           # 3am: no solar; generous remaining → kwh_needed_85=0
     state["home_load_kw"] = 0.5
     ctx = ea.compute_decision_context(state, fc(prices), [], now_at(3))
     r = ctx["recommended"]
@@ -196,9 +198,9 @@ def test_survival_floor_does_not_override_solar_covered_hold():
 
 def test_peak_solar_cover_no_survival_holds_when_soc_ok():
     # SoC=60%, 3am, solar covers gap, battery comfortably survives to Solar Sponge (7h × 0.5kW ≈ 19% drain → ~41% remaining).
-    # Should hold normally.
+    # remaining=20 accounts for Rule 40 home load floor (1.2 kW * 11.9h ≈ 14.3 kWh deducted).
     prices = [16.0] * 14 + [10.0] * 10 + [20.0] * 12
-    state = mk_state(60, 3, "good", 0.3, 15.0)
+    state = mk_state(60, 3, "good", 0.3, 20.0)
     state["home_load_kw"] = 0.5
     ctx = ea.compute_decision_context(state, fc(prices), [], now_at(3))
     r = ctx["recommended"]
@@ -213,8 +215,9 @@ def test_wait_for_cheap_go_hard_holds_when_sponge_close_and_cheaper():
     # than charging now at 30¢. SoC 20 is above the 12% survival floor, so this isolates the
     # wait-for-cheap-slot logic; the sub-floor override (which would defend the floor instead
     # of riding lower) is tested in the Rule 30 block below.
+    # remaining=14 so kwh_needed_85 stays moderate with Rule 40 load floor.
     prices = [30.0] * 6 + [11.0] * 12 + [20.0] * 6     # 30¢ for 3h, then 11¢
-    state = mk_state(20, 7, "poor", 0.1, 8.0, price=30.0)
+    state = mk_state(20, 7, "poor", 0.1, 14.0, price=30.0)
     state["home_load_kw"] = 0.5
     ctx = ea.compute_decision_context(state, fc(prices), [], now_at(7))
     r = ctx["recommended"]
@@ -227,8 +230,9 @@ def test_peak_wait_for_cheap_go_hard():
     # SoC=16%, 8:30am, price=17¢, Solar Sponge arrives at 10am (11¢ in forecast).
     # Solar is poor — grid charge needed. Cheaper window (11¢) is ahead and feasible.
     # → should hold and wait for that slot (wait_for_cheap_go_hard).
+    # remaining=10 keeps kwh_needed_85 moderate with Rule 40 load floor.
     prices = [17.0] * 3 + [11.0] * 12 + [16.0] * 9   # 17¢ for 1.5h, then 11¢
-    state = mk_state(16, 8, "poor", 0.3, 5.0, price=17.0)
+    state = mk_state(16, 8, "poor", 0.3, 10.0, price=17.0)
     ctx = ea.compute_decision_context(state, fc(prices), [], now_at(8, 30))
     r = ctx["recommended"]
     check("wait_for_cheap_go_hard when cheaper window ahead", r["rule_fired"] == "wait_for_cheap_go_hard", r)
@@ -363,7 +367,8 @@ def test_peak_sponge_selfcons_then_escalates():
 
 def test_peak_sponge_solar_improves_to_hold():
     # SoC=75%, 11am, good solar recovering — net_solar now covers remaining gap → hold.
-    state = mk_state(75, 11, "good", 3.0, 5.0, price=11.0)
+    # remaining=8 accounts for Rule 40 home load floor (1.2 kW * 3.9h ≈ 4.7 kWh deducted).
+    state = mk_state(75, 11, "good", 3.0, 8.0, price=11.0)
     ctx = ea.compute_decision_context(state, flat(11), [], now_at(11, 0))
     r = ctx["recommended"]
     check("peak_sponge_solar_improves: solar covers gap → hold", r["action"] == "hold", r)
@@ -380,10 +385,10 @@ def test_peak_target_met_label_at_85():
 
 def test_nonpeak_solar_will_cover_holds():
     # Non-peak, morning, reliable solar forecast, gap < net solar → hold (solar_will_cover).
-    # home_load=0.5, hours_to_deadline~4h → home consumes 2 kWh; remaining=8 → net=6 kWh
-    # gap = (0.70 - 0.50) * 13.5 = 2.7 kWh < 6 kWh → solar covers it
+    # Rule 40 load floor 1.2 kW over ~7h window → 8.4 kWh deducted; remaining=12 → net ≈ 3.6 kWh
+    # gap = (0.70 - 0.50) * 13.5 = 2.7 kWh < 3.6 kWh → solar covers it
     ctx = ea.compute_decision_context(
-        mk_state(50, 10, "good", 3.0, 8.0, is_peak=False, grid_target=70, price=12),
+        mk_state(50, 10, "good", 3.0, 12.0, is_peak=False, grid_target=70, price=12),
         flat(12), [], now_at(10))
     r = ctx["recommended"]
     check("nonpeak solar_will_cover -> hold", r["action"] == "hold", r)
@@ -1854,6 +1859,96 @@ def test_rule38_price_aware():
         ea.OVERNIGHT_INSURANCE_PRICE_AWARE = _sv_pa
 
 
+# --------------------------------------------------------------------------
+# Rule 40 — home load floor + autonomous deadline charge latch
+# --------------------------------------------------------------------------
+
+def test_rule40_home_load_floor_prevents_false_solar_cover():
+    """At 7am with overnight baseline load (~0.5 kW), the old code falsely showed
+    kwh_needed_85=0.  The floor (1.2 kW) makes the projection realistic."""
+    state = mk_state(30, 7, "good", 2.0, 12.0)
+    state["home_load_kw"] = 0.5   # overnight baseline — the problem
+    ctx = ea.compute_decision_context(state, fc([16.0] * 2 + [13.0] * 20), [], now_at(7))
+    # projection_load_kw should be floored at MINIMUM_DAYTIME_LOAD_KW
+    check("projection_load_kw >= 1.2", ctx["projection_load_kw"] >= 1.2,
+          ctx["projection_load_kw"])
+    # With 12 kWh remaining, 1.2 kW * ~8h = 9.6 kWh consumed → net ~2.4 kWh
+    # kwh_needed_85 = (0.85-0.30)*13.5 - 2.4 = 5.025 > 0 → should NOT be solar_will_cover
+    r = ctx["recommended"]
+    check("rule40 floor prevents false solar_will_cover",
+          r["rule_fired"] not in ("peak_solar_will_cover", "peak_solar_cover_ride_floor"), r)
+    check("kwh_needed_85 > 0 with floor applied", ctx["kwh_needed_85"] > 0, ctx["kwh_needed_85"])
+
+
+def test_rule40_home_load_floor_no_effect_when_load_already_high():
+    """When actual load exceeds the floor, it should use the actual value."""
+    state = mk_state(30, 12, "good", 3.0, 6.0)
+    state["home_load_kw"] = 2.0   # already above 1.2
+    ctx = ea.compute_decision_context(state, flat(16), [], now_at(12))
+    check("projection_load_kw uses actual when above floor",
+          ctx["projection_load_kw"] == 2.0, ctx["projection_load_kw"])
+
+
+def test_rule40_deadline_latch_sustains_autonomous_through_sunny_moment():
+    """When previous cycle was peak_deadline_autonomous and solar makes kwh_needed_85=0,
+    the latch should keep the autonomous charge going."""
+    # SoC=50%, generous solar (kwh_needed_85 would be 0 without latch)
+    state = mk_state(50, 13, "good", 4.0, 10.0)
+    state["home_load_kw"] = 1.5
+    # Previous cycle was peak_deadline_autonomous
+    prev_records = [{"computed_verdict": {"rule_fired": "peak_deadline_autonomous"}}]
+    ctx = ea.compute_decision_context(state, flat(16), prev_records, now_at(13))
+    r = ctx["recommended"]
+    # kwh_needed_85 should be 0 (solar covers it on this sunny cycle)
+    check("kwh_needed_85 is zero (sunny moment)", ctx["kwh_needed_85"] <= 0,
+          ctx["kwh_needed_85"])
+    # But the latch should override the hold
+    check("latch fires: autonomous charge sustained",
+          r["rule_fired"] == "peak_deadline_latch_active" and r["action"] == "charge"
+          and r["mode"] == "autonomous", r)
+    check("deadline_latch_active flag set", ctx["deadline_latch_active"] is True,
+          ctx["deadline_latch_active"])
+
+
+def test_rule40_deadline_latch_releases_when_target_met():
+    """When SoC reaches 85%, the latch should release (outer guard: soc < deadline_target)."""
+    state = mk_state(86, 13, "good", 4.0, 10.0)
+    state["home_load_kw"] = 1.5
+    prev_records = [{"computed_verdict": {"rule_fired": "peak_deadline_autonomous"}}]
+    ctx = ea.compute_decision_context(state, flat(16), prev_records, now_at(13))
+    r = ctx["recommended"]
+    # SoC >= deadline_target → outer guard not entered, falls through
+    check("latch released at 86% SoC",
+          r["rule_fired"] != "peak_deadline_latch_active", r)
+
+
+def test_rule40_no_latch_without_prior_autonomous():
+    """When previous cycle was NOT an autonomous charge, no latch should fire."""
+    state = mk_state(50, 13, "good", 4.0, 10.0)
+    state["home_load_kw"] = 1.5
+    prev_records = [{"computed_verdict": {"rule_fired": "peak_solar_will_cover"}}]
+    ctx = ea.compute_decision_context(state, flat(16), prev_records, now_at(13))
+    r = ctx["recommended"]
+    check("no latch when previous was peak_solar_will_cover",
+          r["rule_fired"] != "peak_deadline_latch_active", r)
+
+
+def test_rule40_latch_killswitch():
+    """DEADLINE_CHARGE_LATCH=False disables the latch."""
+    _sv = ea.DEADLINE_CHARGE_LATCH
+    try:
+        ea.DEADLINE_CHARGE_LATCH = False
+        state = mk_state(50, 13, "good", 4.0, 10.0)
+        state["home_load_kw"] = 1.5
+        prev_records = [{"computed_verdict": {"rule_fired": "peak_deadline_autonomous"}}]
+        ctx = ea.compute_decision_context(state, flat(16), prev_records, now_at(13))
+        r = ctx["recommended"]
+        check("latch disabled → solar_will_cover fires",
+              r["rule_fired"] in ("peak_solar_will_cover", "peak_solar_cover_ride_floor"), r)
+    finally:
+        ea.DEADLINE_CHARGE_LATCH = _sv
+
+
 if __name__ == "__main__":
     for fn in [test_manual_override,
                test_rule37_solar_after_hour,
@@ -1953,7 +2048,13 @@ if __name__ == "__main__":
                test_missing_entity_does_not_crash_the_cycle,
                test_last_known_good_ignores_its_own_substitutions,
                test_last_known_good_rejects_a_string_history,
-               test_settings_spec_holds_no_target_values]:
+               test_settings_spec_holds_no_target_values,
+               test_rule40_home_load_floor_prevents_false_solar_cover,
+               test_rule40_home_load_floor_no_effect_when_load_already_high,
+               test_rule40_deadline_latch_sustains_autonomous_through_sunny_moment,
+               test_rule40_deadline_latch_releases_when_target_met,
+               test_rule40_no_latch_without_prior_autonomous,
+               test_rule40_latch_killswitch]:
         print(f"\n{fn.__name__}")
         fn()
     print(f"\n{'='*50}\n{_passed} passed, {_failed} failed")

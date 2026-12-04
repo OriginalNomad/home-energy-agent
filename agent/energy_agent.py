@@ -1253,6 +1253,22 @@ SURVIVAL_FLOOR_TARGET_PCT    = 20   # the gentle top-up aims here when it does f
 # Holds meaning "net solar covers the 85% target today" — Rule 30 never overrides these into a
 # grid charge (2026-12-01: no grid charging on a solar-covered day).
 SOLAR_COVERS_HOLDS = ("peak_solar_will_cover", "peak_solar_cover_ride_floor")
+
+# Rule 40 (2026-12-04) — home load floor for net solar projection.
+# The instantaneous home_load_kw at 7am is typically the overnight baseline (~0.6 kW),
+# which dramatically understates the ~1.5 kW daytime average. Using it in the net solar
+# calculation makes kwh_needed_85 show 0 on days where true net solar falls short by
+# several kWh. Floor the projection load at a representative daytime minimum so the
+# agent doesn't falsely believe solar covers the gap.
+MINIMUM_DAYTIME_LOAD_KW = 1.2
+
+# Rule 40 (2026-12-04) — autonomous deadline charge latch (hysteresis).
+# On partly cloudy days, solar swings between 4 kW and 0.8 kW on 30-min cycles.
+# Without hysteresis, the agent flip-flops: peak_deadline_autonomous (cloud) →
+# peak_solar_will_cover (sun) → peak_deadline_autonomous (cloud) — never sustaining
+# a charge long enough to reach 85%. Once peak_deadline_autonomous fires, latch it:
+# keep charging until SoC >= deadline target (85%) or the demand window starts.
+DEADLINE_CHARGE_LATCH = True
 SURVIVAL_DEFER_MARGIN_C      = 1.0  # a look-ahead slot must beat the current slot by this (¢) to wait
 
 # PRICE_USE_30MIN_SLOT (Rule 32, 2026-07-25): anchor every price threshold on the current
@@ -1899,8 +1915,12 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
     # Solar goes to loads first; only the surplus reaches the battery.
     # Peak: window is hours until 2:55pm. Non-peak: cap at 7h (full solar day).
     home_load_kw = state.get("home_load_kw", 0.5) or 0.5
+    # Rule 40 — floor the projection load at a representative daytime minimum so the
+    # overnight baseline (~0.6 kW) doesn't make the net solar calculation falsely
+    # optimistic. The actual sensor value is kept for drain calculations elsewhere.
+    _projection_load_kw = max(home_load_kw, MINIMUM_DAYTIME_LOAD_KW)
     _solar_window_h = hours_to_2_55 if is_peak else min(hours_to_deadline, 7.0)
-    net_expected_solar = max(expected_solar - home_load_kw * _solar_window_h, 0.0)
+    net_expected_solar = max(expected_solar - _projection_load_kw * _solar_window_h, 0.0)
 
     # Peak-month demand fill maths (toward 85% by 2:55pm)
     # Uses net solar so we don't mistakenly hold when home load will consume most of the forecast.
@@ -1988,6 +2008,8 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
         ev_rec = {"zappi_mode": "Eco+", "rule_fired": "ev_price_too_high"}
 
     # ---- Battery verdict — ordered decision tree, first match wins ----
+    _deadline_latch = False   # set inside the peak block; exposed in context for JSONL
+
     def verdict(action, target, mode, rule):
         return {"action": action, "target_pct": target, "mode": mode, "rule_fired": rule}
 
@@ -2000,7 +2022,24 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
         rec = verdict("hold", None, None, "demand_window_active")
     elif is_peak and soc < deadline_target and (now_h < DEMAND_DEADLINE or peak_eve):
         # Peak-month hard deadline escalation (Rule 13)
-        if kwh_needed_85 <= 0:
+
+        # Rule 40 — autonomous deadline charge latch (hysteresis). If the previous
+        # cycle fired an autonomous deadline charge and this cycle's net solar made
+        # kwh_needed_85 go to zero (transient sunny moment), keep the autonomous
+        # charge going instead of reverting to hold. The latch releases when SoC
+        # reaches deadline_target (outer guard) or the demand window starts (above).
+        _prev_rule = None
+        if recent_records:
+            _prev_rule = (recent_records[-1].get("computed_verdict") or {}).get("rule_fired")
+        _LATCHED_RULES = ("peak_deadline_autonomous", "peak_deadline_latch_active",
+                          "peak_deadline_quickcheck", "peak_sponge_go_hard")
+        _deadline_latch = (DEADLINE_CHARGE_LATCH
+                           and _prev_rule in _LATCHED_RULES
+                           and kwh_needed_85 <= 0)
+
+        if _deadline_latch:
+            rec = verdict("charge", 100, "autonomous", "peak_deadline_latch_active")
+        elif kwh_needed_85 <= 0:
             # net solar (after home load) covers the remaining gap — no grid charge needed yet.
             if soc >= 85:
                 rec = verdict("hold", None, None, "peak_target_met")
@@ -2229,6 +2268,8 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
                                           if _remaining_corr is not None else None),
         "solar_remaining_used_kwh":      round(remaining, 2),
         "net_expected_solar_kwh":  round(net_expected_solar, 2),
+        "projection_load_kw":      round(_projection_load_kw, 2),
+        "deadline_latch_active":   _deadline_latch if is_peak else False,
         "solar_can_cover":         solar_can_cover,
         "hours_to_cheap_end":  round(hours_to_cheap_end, 2),
         "hours_to_2_55pm":     round(hours_to_2_55, 2),
@@ -2867,6 +2908,7 @@ def _is_interesting_cycle(ctx: dict, actions: list[str], records: list[dict],
 _RULE_SYNTHESIS = {
     "peak_deadline_gentle_lead":    "Slow fill margin tight — gentle charge, fast in reserve",
     "peak_deadline_autonomous":     "Point-of-no-return — fast charge to hit deadline",
+    "peak_deadline_latch_active":   "Deadline latch — sustaining fast charge through cloud break (Rule 40)",
     "peak_deadline_quickcheck":     "Afternoon backstop — SoC too low for time of day",
     "peak_deadline_selfcons":       "No cheaper slot, margin tight — charging now",
     "wait_for_cheap_go_hard":       "Cheaper slot ahead — holding",

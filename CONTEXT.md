@@ -670,8 +670,15 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 ## What to watch for
 
-**Open from 2026-12-01 — watch these first:**
+**Open from 2026-12-04 — watch these first:**
 
+- **Rule 40: home load floor + deadline charge latch (2026-12-04).** Two fixes for the 2026-12-04
+  incident (battery 63% at 3pm, target 85%, partly cloudy day). (A) `MINIMUM_DAYTIME_LOAD_KW = 1.2`
+  floors the home load in the net solar projection so the overnight baseline (~0.6 kW) can't conceal
+  a daytime deficit. (B) `DEADLINE_CHARGE_LATCH = True` latches `peak_deadline_autonomous` until
+  SoC ≥ 85% or demand window starts, preventing transient sunny cycles from cancelling the charge.
+  **Watch the next partly cloudy peak day:** the agent should start charging earlier (Fix A) and
+  sustain the charge through cloud breaks (Fix B). Kill-switches: set constants to 0.0 / False.
 - **SmartShift handoff MVP (2026-12-03, Rule 39 — trial, review then keep or revert).** Arm
   `input_boolean.smartshift_handoff_armed`; at `input_datetime.smartshift_handoff_start` (21:00) HA turns
   `input_boolean.smartshift_handoff` ON → the agent's Tessie setters no-op and 19 Powerwall-writing automations
@@ -687,7 +694,7 @@ Counts below were read from the live HA, not from the file. To re-verify:
   low-SoC sunny peak morning:** no grid charge, then solar fills to 85% by 2:55pm. If a forecast miss
   leaves it short, Rule 13's deadline escalation should catch it — check that it did.
 - **Test suite runs again.** `agent/test_decision.py` had been crashing at startup since 2026-08-21;
-  fixed. 259 pass, 1 pre-existing Rule 37 failure (in todo).
+  fixed. 269 pass (6 new Rule 40 tests), 1 pre-existing Rule 37 failure (in todo).
 - **Arlo (non-energy) added to HA** via HACS `hass-aarlo` (separate Arlo account, IMAP 2FA). Four
   cameras in their own areas; per-camera status sections on the Home dashboard Overview.
 

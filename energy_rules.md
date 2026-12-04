@@ -1425,3 +1425,39 @@ Set SmartShift's own backup reserve to ~10–15% in the Amber app.
 then keep and generalise (auto-arm on forecast spike) or revert the commit. Supersedes Rule 10's "not worth
 building" only if the review is positive.
 
+
+### Rule 40 — Home load floor + autonomous deadline charge latch (2026-12-04)
+
+**Incident:** 2026-12-04, partly cloudy day. Battery reached only ~63% SoC by 3pm (target 85%).
+Two interacting bugs:
+
+1. **Net solar projection used instantaneous home load.** At 7am `home_load_kw=0.67` (overnight
+   baseline) → net solar appeared 7 kWh more than reality → `kwh_needed_85=0` → agent held
+   for solar that never arrived after home load consumed it.
+
+2. **No hysteresis on autonomous deadline charge.** At 13:30 cloud dropped solar, the agent
+   briefly fired `peak_deadline_autonomous` (SoC 31→45%), then at 14:00 a sunny spell made
+   `kwh_needed_85=0` and `peak_solar_will_cover` cancelled the charge. Agent never charged
+   again — 45→63% came from solar alone, 22% short of target.
+
+**Fix A — Home load floor (`MINIMUM_DAYTIME_LOAD_KW = 1.2`):**
+The 30-min rolling load average understates daytime consumption when read before ~9am. Floor
+the value used in the net solar projection at 1.2 kW (p10 of observed daytime load). This makes
+`kwh_needed_85` more conservative: the agent sees the solar shortfall earlier and starts
+charging earlier. The actual sensor value is still used for drain/survival calculations.
+
+**Fix B — Autonomous deadline charge latch (`DEADLINE_CHARGE_LATCH = True`):**
+Once `peak_deadline_autonomous` fires, the verdict is latched (`peak_deadline_latch_active`)
+until one of:
+- SoC reaches `deadline_target` (85%) — the outer guard `soc < deadline_target` releases it
+- The demand window starts (3pm) — the `in_demand` branch takes priority
+- Kill-switch `DEADLINE_CHARGE_LATCH = False`
+
+Latched rules: `peak_deadline_autonomous`, `peak_deadline_latch_active`,
+`peak_deadline_quickcheck`, `peak_sponge_go_hard`. When the previous cycle was any of these
+and the current cycle's `kwh_needed_85 ≤ 0` (sunny moment), the latch overrides
+`peak_solar_will_cover` and continues the autonomous charge.
+
+**Kill-switches:** `MINIMUM_DAYTIME_LOAD_KW = 0.0` removes the floor. `DEADLINE_CHARGE_LATCH = False`
+disables the latch (reverts to the old per-cycle re-evaluation).
+
