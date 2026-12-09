@@ -22,7 +22,7 @@
   is wired upstream of that CT (topology established 2026-07-31), so solar leaving the Powerwall branch to
   feed the EV crosses the CT and is reported as export. The meter sees ~0. Same blind spot in reverse
   for EV grid import (already known). Not a sensor fault — wrong sensor for a whole-site question.
-- **Fix (PR, not yet deployed):** new template sensors `sensor.site_grid_power_w` (= Powerwall CT + Zappi
+- **Fix (PR 2, merged + deployed 2026-12-09 07:40 AEDT; HA restarted):** new template sensors `sensor.site_grid_power_w` (= Powerwall CT + Zappi
   `power_charging`), `site_grid_import_w` / `site_grid_export_w`, `site_total_load_w` (house + EV); `integration`
   kWh sensors `site_grid_import_energy`, `site_grid_export_energy`, `ev_charging_energy` for the Energy
   dashboard. Card reference in `dashboards/energy_flows_card.yaml` (grid → `site_grid_power_w`,
@@ -33,6 +33,10 @@
 - **Seen in the retired Mac HA's energy config (Jul snapshot):** solar source listed twice — would
   double-count solar in the Energy dashboard. Check on the Pi.
 - Entity IDs taken from the retired Mac HA's entity registry (Jul) — confirm they match the Pi.
+- **Deployed & verified live:** `site_grid_power_w` 14 W, import/export kWh integrations counting, so the
+  Zappi entity name matches on the Pi. Energy Flows card updated (grid → `site_grid_power_w`,
+  `home.subtract_individual`). **Still open:** (1) visual check of solar→EV flow next time the EV charges;
+  (2) Energy dashboard grid source / EV device switch not yet confirmed; (3) duplicate solar source check.
 
 ## 2026-12-09 (session — Rule 41: firmware Optimized Charging workaround)
 
