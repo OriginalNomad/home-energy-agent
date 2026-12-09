@@ -1,5 +1,19 @@
 # Energy System Control Log
 
+## 2026-12-10 (session — Billing tab broken after HA restart; data extended to Nov 2026)
+
+- **Symptom (user):** every card on Energy Agent → Billing showed broken sensors.
+- **Cause:** `sensor.billing_monthly_data` is push-only (REST `POST /api/states` from `billing_data.py`),
+  so it vanishes on every HA restart. HA restarted 07:38 for PR 2; the only cron was daily 02:15, so the
+  tab would have stayed broken until the next morning. Not related to PR 2's grid sensors or any entity
+  rename; the view references only `sensor.billing_monthly_data` + the `billing_*` input helpers.
+- **Fix:** `billing_data.py --if-missing` exits if the sensor already exists; Pi cron now runs it hourly
+  (daily 02:15 full run kept), so the tab self-heals within an hour of any restart.
+- **Data:** `HISTORICAL_BILLS` extended Aug–Nov 2026 from the Amber bill PDFs (each month reconciles to
+  the bill total to the cent). Aug $130.95, Sep $88.06, Oct $60.65, Nov $90.15 (Nov demand $15.40 @ 1.30 kW).
+- **Estimate fix:** current-month demand estimate used $5.15/kW; bills show $11.85–12.25/kW. Now 11.85.
+- **Still manual:** each new month's bill must be added to `HISTORICAL_BILLS` (Dec 2026 arrives ~4 Jan).
+
 ## 2026-12-10 (session — Rule 41 overnight grid charge)
 
 - **Incident:** battery grid-charged from 00:05 to ~02:00 at ~70% SoC (user noticed; new behaviour).
