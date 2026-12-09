@@ -683,6 +683,8 @@ Counts below were read from the live HA, not from the file. To re-verify:
   **Watch:** (1) Does the 80→85% gap get filled by natural solar absorption above reserve? (2) Does
   autonomous mode's export guard still work with reserve capped at 80 instead of 100? (3) Does
   `connected_to_tesla: off` persist (observed 2026-12-09, was not the cause of this incident)?
+  **Amended 2026-12-10:** the charge now fires only while solar exceeds house load — as first
+  shipped it grid-charged overnight (00:05–02:00, 70→80%) after Solcast's midnight reset.
 
 **Open from 2026-12-04:**
 

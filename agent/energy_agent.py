@@ -2088,12 +2088,18 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
                     # later, then exported the surplus. Ride to the floor (Rule 30 is exempted
                     # for this hold — see SOLAR_COVERS_HOLDS).
                     rec = verdict("hold", None, None, "peak_solar_cover_ride_floor")
-                else:
+                elif solar_now > home_load_kw:
                     # Firmware ~2026-12 "Optimized Charging" delays solar absorption
-                    # unless reserve signals a target. Charge gently in self_consumption
-                    # (never grid-draws) so the Powerwall absorbs solar surplus now.
+                    # unless reserve signals a target. While solar is in SURPLUS, a gentle
+                    # self_consumption charge (reserve > SoC) makes the Powerwall absorb it now.
                     _sc_target = min(deadline_target, MAX_BACKUP_RESERVE_PCT)
                     rec = verdict("charge", _sc_target, "self_consumption", "peak_solar_will_cover")
+                else:
+                    # No solar surplus (night, early morning, cloud): reserve > SoC here would
+                    # GRID-charge at ~1.7 kW. 2026-12-10 00:05–~02:00: right after midnight
+                    # Solcast "remaining today" reset to the full sunny day, this rule fired and
+                    # grid-charged 70→80%. Hold — solar will cover the day.
+                    rec = verdict("hold", None, None, "peak_solar_will_cover")
         elif DEADLINE_GENTLE_LEAD and fill_fast_85 >= hours_to_2_55 - FAST_ESCALATE_BUFFER_H:
             # Deadline point-of-no-return: even a 5 kW autonomous charge is now within the safety
             # buffer of the deadline. Price arbitrage is irrelevant here — the demand charge
@@ -2225,7 +2231,10 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
     _solar_will_reach_target = (soc + _solar_projected_gain >= deadline_target)
     if (SEASONAL_DEADLINE_TARGET and is_peak and not in_demand
             and deadline_target > DEMAND_FLOOR_PCT
-            and rec.get("action") == "hold"
+            and (rec.get("action") == "hold"
+                 # Rule 41's daytime solar-surplus charge (to 80) is still "solar covers the
+                 # day" — let the winter top-up raise its target as it did for the old hold.
+                 or rec.get("rule_fired") == "peak_solar_will_cover")
             and rec.get("rule_fired") in _RULE37_TOPUP_OVERRIDABLE
             and soc < deadline_target and _rule37_cheap
             and not _solar_will_reach_target):

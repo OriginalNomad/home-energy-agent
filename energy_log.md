@@ -1,5 +1,18 @@
 # Energy System Control Log
 
+## 2026-12-10 (session — Rule 41 overnight grid charge)
+
+- **Incident:** battery grid-charged from 00:05 to ~02:00 at ~70% SoC (user noticed; new behaviour).
+- **Cause:** yesterday's Rule 41 change (`0ff146a`, live via the Pi's git pull). `peak_solar_will_cover`
+  became a self_consumption charge to 80% with no daylight gate. After midnight Solcast "remaining today"
+  resets to the full sunny day → rule fires → reserve = SoC+6 → ~1.7 kW grid charge to 80%. Reproduced in
+  simulation: new code charges from 00:05, pre-Rule-41 code holds every cycle. Real grid import (no solar,
+  Zappi can't feed the battery); unrelated to PR 2's sensor fix. Storm Watch/TBC not checked (no app access)
+  but not needed to explain timing, rate or the 80% stop.
+- **Fix:** charge only while `solar_now > home_load_kw`, else hold. Rule 37 top-up still applies to the
+  solar-soak charge. Tests updated for Rule 41's intended daytime behaviour; regression test added.
+  273 pass, 1 pre-existing Rule 37 failure.
+
 ## 2026-12-09 (session — energy flow display showed EV-bound solar as grid export)
 
 - **Symptom (user):** Power Flow card showed EV 1.6 kW *and* grid export 1.6 kW; "Grid Charging" graph
