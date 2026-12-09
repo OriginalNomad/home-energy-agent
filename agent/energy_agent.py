@@ -108,6 +108,12 @@ DETERMINISTIC_AUTHORITATIVE = True
 # to reserve = target. See energy_rules.md Rule 31 and _gentle_charge_reserve().
 GENTLE_CHARGE_CONTROL = True
 
+# MAX_BACKUP_RESERVE_PCT — firmware-imposed ceiling on the backup_reserve_percent API.
+# Firmware ~2026-12 introduced "Optimized Charging" and capped backup reserve at 80%;
+# requests above this return "Max Backup Reserve: 80%" and silently clip. The agent
+# must know the effective cap so it can reason about achievable targets.
+MAX_BACKUP_RESERVE_PCT = 80
+
 # USE_CORRECTED_SOLAR: when True, compute_decision_context() reasons about the
 # *bias-corrected* Solcast remaining-today figure rather than the raw one.
 # Solcast over-forecasts this flat-roof site badly in winter (~0.14 of actual at
@@ -713,14 +719,17 @@ def set_powerwall_reserve(percent: int) -> str:
         msg = f"set_powerwall_reserve({percent}%) SKIPPED — SmartShift handoff active (Amber in control)"
         print(f"  {msg}", file=sys.stderr)
         return msg
+    capped = min(int(percent), MAX_BACKUP_RESERVE_PCT)
+    if capped != percent:
+        print(f"  [reserve] requested {percent}% capped to {capped}% (firmware max)", file=sys.stderr)
     r = requests.post(
         f"https://api.tessie.com/api/1/energy_sites/{TESSIE_SITE_ID}/backup",
         headers={"Authorization": f"Bearer {TESSIE_TOKEN}", "Content-Type": "application/json"},
-        json={"backup_reserve_percent": percent},
+        json={"backup_reserve_percent": capped},
         timeout=15,
     )
     r.raise_for_status()
-    return f"Reserve set to {percent}%"
+    return f"Reserve set to {capped}%"
 
 
 def set_powerwall_mode(mode: str) -> str:
@@ -1252,6 +1261,9 @@ OVERNIGHT_SURVIVAL_FLOOR_PCT = 12   # consider a survival top-up for holds at/be
 SURVIVAL_FLOOR_TARGET_PCT    = 20   # the gentle top-up aims here when it does fire
 # Holds meaning "net solar covers the 85% target today" — Rule 30 never overrides these into a
 # grid charge (2026-12-01: no grid charging on a solar-covered day).
+# peak_solar_will_cover is now a charge (firmware Optimized Charging fix, 2026-12-09),
+# so only peak_solar_cover_ride_floor remains as a true hold. The name is kept for the
+# Rule 30 guard — the tuple still means "solar covers the day, don't grid-charge."
 SOLAR_COVERS_HOLDS = ("peak_solar_will_cover", "peak_solar_cover_ride_floor")
 
 # Rule 40 (2026-12-04) — home load floor for net solar projection.
@@ -2077,7 +2089,11 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
                     # for this hold — see SOLAR_COVERS_HOLDS).
                     rec = verdict("hold", None, None, "peak_solar_cover_ride_floor")
                 else:
-                    rec = verdict("hold", None, None, "peak_solar_will_cover")
+                    # Firmware ~2026-12 "Optimized Charging" delays solar absorption
+                    # unless reserve signals a target. Charge gently in self_consumption
+                    # (never grid-draws) so the Powerwall absorbs solar surplus now.
+                    _sc_target = min(deadline_target, MAX_BACKUP_RESERVE_PCT)
+                    rec = verdict("charge", _sc_target, "self_consumption", "peak_solar_will_cover")
         elif DEADLINE_GENTLE_LEAD and fill_fast_85 >= hours_to_2_55 - FAST_ESCALATE_BUFFER_H:
             # Deadline point-of-no-return: even a 5 kW autonomous charge is now within the safety
             # buffer of the deadline. Price arbitrage is irrelevant here — the demand charge
