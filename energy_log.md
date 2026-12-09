@@ -1,5 +1,26 @@
 # Energy System Control Log
 
+## 2026-12-09 (session — energy flow display showed EV-bound solar as grid export)
+
+- **Symptom (user):** Power Flow card showed EV 1.6 kW *and* grid export 1.6 kW; "Grid Charging" graph
+  also showed export. Reality: solar surplus → EV, nothing exported.
+- **Root cause:** every grid figure on the dashboard comes from the Powerwall grid CT
+  (`sensor.tesla_powerwall_2_site_power`, and the Energy dashboard's `site_import`/`site_export`). The Zappi
+  is wired upstream of that CT (topology established 2026-07-31), so solar leaving the Powerwall branch to
+  feed the EV crosses the CT and is reported as export. The meter sees ~0. Same blind spot in reverse
+  for EV grid import (already known). Not a sensor fault — wrong sensor for a whole-site question.
+- **Fix (PR, not yet deployed):** new template sensors `sensor.site_grid_power_w` (= Powerwall CT + Zappi
+  `power_charging`), `site_grid_import_w` / `site_grid_export_w`, `site_total_load_w` (house + EV); `integration`
+  kWh sensors `site_grid_import_energy`, `site_grid_export_energy`, `ev_charging_energy` for the Energy
+  dashboard. Card reference in `dashboards/energy_flows_card.yaml` (grid → `site_grid_power_w`,
+  `home.subtract_individual: true`). Agent control logic untouched.
+- **Deploy notes:** `integration` YAML sensors need an HA **restart** (deploy script only reloads); restart
+  outside 3–9 pm. Energy dashboard grid source + EV device must be switched in the UI; new stats start
+  from zero (old Powerwall history stays under the old sensors).
+- **Seen in the retired Mac HA's energy config (Jul snapshot):** solar source listed twice — would
+  double-count solar in the Energy dashboard. Check on the Pi.
+- Entity IDs taken from the retired Mac HA's entity registry (Jul) — confirm they match the Pi.
+
 ## 2026-12-09 (session — Rule 41: firmware Optimized Charging workaround)
 
 - **Incident: Powerwall exporting 4 kW solar at 77% SoC, battery idle.** Clear summer day, 4.5 kW solar, `self_consumption` mode, reserve 5% — but `charging: off`, `battery_power: 0 kW`. User reported 0W into battery.

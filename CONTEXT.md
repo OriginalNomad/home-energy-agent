@@ -39,6 +39,9 @@ meter and is the true grid-import reference; `sensor.…_zappi_power_charging` i
 charge is measured at the utility meter, so a 3–9pm EV draw WOULD count** — this is why the `ev_demand_
 window_guard` (Zappi → Eco+ at 3pm) is load-bearing. Do not reconcile whole-site energy balance from the
 Powerwall sensors alone; they see the house branch only (`load_power` excludes the EV).
+**Whole-site sensors (2026-12-09):** `sensor.site_grid_power_w` = Powerwall CT + Zappi draw (what the
+meter sees), `site_total_load_w` = house + EV, kWh `site_grid_import_energy`/`site_grid_export_energy`/
+`ev_charging_energy`. Use these for display/accounting; the Powerwall `site_power` shows solar→EV as export.
 
 ---
 
