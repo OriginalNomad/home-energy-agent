@@ -671,9 +671,10 @@ Triggered on 2026-12-01 08:00 by a 20-min 2.8 kW breakfast load inflating the 30
 (1.45 kW) on a ~19 kWh solar day: grid-charged at 23% SoC while solar already exceeded real load.
 
 **Two parts:** (1) before 10am the drain projection nets current solar (it only rises through the
-morning; evening/overnight projections keep gross load); (2) the outcome is always a hold.
-**Rule 30 is exempt** for both holds (`SOLAR_COVERS_HOLDS`) — otherwise its ≤12% floor would
-re-create the same grid charge an hour later. Rule 38 overnight insurance never overrode these holds.
+morning; evening/overnight projections keep gross load); (2) `peak_solar_cover_ride_floor` is a hold;
+`peak_solar_will_cover` is now a gentle self_consumption charge (see Rule 41, 2026-12-09).
+**Rule 30 is exempt** for both (`SOLAR_COVERS_HOLDS`) — otherwise its ≤12% floor would
+re-create the same grid charge an hour later. Rule 38 overnight insurance never overrode these.
 
 **If the forecast is wrong:** `kwh_needed_85` uses the bias-corrected Solcast forecast; when solar is
 unreliable `kwh_needed_85 > 0` and Rule 13 deadline escalation applies instead, so the 85% demand-
@@ -1460,4 +1461,52 @@ and the current cycle's `kwh_needed_85 ≤ 0` (sunny moment), the latch override
 
 **Kill-switches:** `MINIMUM_DAYTIME_LOAD_KW = 0.0` removes the floor. `DEADLINE_CHARGE_LATCH = False`
 disables the latch (reverts to the old per-cycle re-evaluation).
+
+### Rule 41 — Firmware Optimized Charging workaround + 80% reserve cap (2026-12-09)
+
+**Incident:** 2026-12-09, clear summer day. Powerwall at 77% SoC in `self_consumption` mode with
+reserve=5%, solar at 4.5 kW — but `binary_sensor.tesla_powerwall_2_charging: off`, battery power
+at 0 kW, and 4 kW exporting to grid. The agent's `peak_solar_will_cover` hold was correct (solar
+covered the gap), but the Powerwall wasn't absorbing solar.
+
+**Root cause:** Tesla firmware update introduced "Optimized Charging" — the Powerwall delays
+charging because it believes it can "finish charging later," similar to iPhone/Tesla vehicle
+optimized charging. It also capped `backup_reserve_percent` at 80% (requests above return
+"Max Backup Reserve: 80%" and silently clip). No toggle to disable Optimized Charging in the
+Tesla app.
+
+**Fix A — `peak_solar_will_cover` now issues a charge, not a hold:**
+
+```
+if kwh_needed_85 ≤ 0 and soc < 85:
+    projected ≤ 5%  → hold  "peak_solar_cover_ride_floor"      (unchanged)
+    otherwise       → charge self_consumption target=min(deadline_target, 80)
+                      "peak_solar_will_cover"                   (was: hold)
+```
+
+By setting reserve above SoC, the Powerwall sees a "must reach backup level" signal and charges
+from solar immediately, overriding Optimized Charging's delay. The gentle charge controller
+(Rule 31) handles the reserve chase: `reserve = min(SoC + 6, target)`, so the charge rate
+stays at ~1.6 kW. `self_consumption` mode means no grid draw — only solar surplus is absorbed.
+
+**Fix B — `MAX_BACKUP_RESERVE_PCT = 80` cap:**
+
+All `set_powerwall_reserve()` calls are now capped client-side at 80%. The agent logs a warning
+when a requested reserve exceeds the firmware limit. This affects:
+- `peak_solar_will_cover`: target capped at 80% (was aiming for 85%)
+- `peak_deadline_autonomous`: reserve=100 capped to 80 (export guard weakened — see below)
+- All other charge verdicts: targets above 80% are clipped
+
+**Known limitation — 80→85% gap:** The agent can only signal the Powerwall to charge to 80%.
+The remaining 5% (80→85%) relies on the Powerwall's self_consumption mode absorbing solar surplus
+above the reserve level. If Optimized Charging delays that too, the 85% target may not be met.
+Monitor actual SoC at the demand window.
+
+**Known limitation — autonomous export guard:** `autonomous + reserve=100%` was the export guard
+(no unwanted export because reserve matched the charge target). With the 80% cap, `autonomous +
+reserve=80%` might export above 80% SoC. The HA automation `battery_autonomous_revert_target_reached`
+fires when SoC ≥ reserve, which is now 80% not 100%. To be monitored.
+
+**Kill-switch:** Set `MAX_BACKUP_RESERVE_PCT = 100` to revert the cap (if firmware is rolled back).
+The `peak_solar_will_cover` charge-vs-hold change has no separate switch — revert the code if needed.
 

@@ -1,5 +1,15 @@
 # Energy System Control Log
 
+## 2026-12-09 (session — Rule 41: firmware Optimized Charging workaround)
+
+- **Incident: Powerwall exporting 4 kW solar at 77% SoC, battery idle.** Clear summer day, 4.5 kW solar, `self_consumption` mode, reserve 5% — but `charging: off`, `battery_power: 0 kW`. User reported 0W into battery.
+- **Diagnosis:** Tesla firmware update introduced "Optimized Charging" (visible in Tesla app: "Powerwall will finish charging later"). No toggle to disable. Firmware also capped `backup_reserve_percent` at 80% (was unlimited).
+- **Immediate fix:** Manually set reserve to 80% via Tessie API → battery started charging at ~1.67 kW from solar, export dropped from 4.08 kW to 2.07 kW. Battery reached 80% within ~20 minutes.
+- **Code fix (Rule 41):** `peak_solar_will_cover` changed from hold to gentle self_consumption charge with `target = min(deadline_target, 80)`. Added `MAX_BACKUP_RESERVE_PCT = 80` constant. `set_powerwall_reserve()` now caps client-side.
+- **Known gaps:** 80→85% relies on Powerwall absorbing solar above reserve naturally. Autonomous export guard weakened (reserve=100 → capped to 80). Both to be monitored.
+- **Connected_to_tesla: off** was also observed but was not the cause (confirmed by user: not thermal, not connectivity — it was the firmware feature).
+- Deployed to Pi, committed and pushed.
+
 ## 2026-12-04 (session — Rule 40: home load floor + deadline charge latch)
 
 - **Incident: battery 63% at 3pm, target 85%.** Partly cloudy day — strong sun (4+ kW) one moment,

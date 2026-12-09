@@ -670,7 +670,18 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 ## What to watch for
 
-**Open from 2026-12-04 — watch these first:**
+**Open from 2026-12-09 — watch these first:**
+
+- **Rule 41: firmware Optimized Charging workaround + 80% reserve cap (2026-12-09).** Tesla firmware
+  introduced "Optimized Charging" (delays solar absorption, no toggle to disable) and capped
+  `backup_reserve_percent` at 80%. `peak_solar_will_cover` now issues a gentle self_consumption
+  charge (`target = min(deadline_target, 80)`) instead of a hold, so the Powerwall absorbs solar
+  surplus immediately. `set_powerwall_reserve()` caps client-side at `MAX_BACKUP_RESERVE_PCT = 80`.
+  **Watch:** (1) Does the 80→85% gap get filled by natural solar absorption above reserve? (2) Does
+  autonomous mode's export guard still work with reserve capped at 80 instead of 100? (3) Does
+  `connected_to_tesla: off` persist (observed 2026-12-09, was not the cause of this incident)?
+
+**Open from 2026-12-04:**
 
 - **Rule 40: home load floor + deadline charge latch (2026-12-04).** Two fixes for the 2026-12-04
   incident (battery 63% at 3pm, target 85%, partly cloudy day). (A) `MINIMUM_DAYTIME_LOAD_KW = 1.2`
