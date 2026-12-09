@@ -1480,14 +1480,24 @@ Tesla app.
 ```
 if kwh_needed_85 ≤ 0 and soc < 85:
     projected ≤ 5%  → hold  "peak_solar_cover_ride_floor"      (unchanged)
-    otherwise       → charge self_consumption target=min(deadline_target, 80)
+    solar_now > home_load_kw (surplus)
+                    → charge self_consumption target=min(deadline_target, 80)
                       "peak_solar_will_cover"                   (was: hold)
+    otherwise       → hold  "peak_solar_will_cover"             (amended 2026-12-10)
 ```
+
+**Amendment 2026-12-10 — solar-surplus gate.** As first shipped the charge had no daylight gate.
+Just after midnight Solcast's "remaining today" resets to the full day, so on a sunny forecast the
+rule fired overnight and the gentle reserve (SoC+6) **grid-charged** at ~1.7 kW: 2026-12-10
+00:05→~02:00, 70%→80%. `self_consumption` with reserve > SoC *does* draw from the grid when solar
+can't cover it (that is how Rule 31 grid-charges). The charge now fires only while solar exceeds
+house load; otherwise it is the old hold (which also clears reserve to 5%). Rule 37's winter
+top-up still applies to the solar-soak charge.
 
 By setting reserve above SoC, the Powerwall sees a "must reach backup level" signal and charges
 from solar immediately, overriding Optimized Charging's delay. The gentle charge controller
 (Rule 31) handles the reserve chase: `reserve = min(SoC + 6, target)`, so the charge rate
-stays at ~1.6 kW. `self_consumption` mode means no grid draw — only solar surplus is absorbed.
+stays at ~1.6 kW. Only safe while solar is in surplus — see the 2026-12-10 amendment below.
 
 **Fix B — `MAX_BACKUP_RESERVE_PCT = 80` cap:**
 

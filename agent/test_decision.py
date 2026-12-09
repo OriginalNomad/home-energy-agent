@@ -120,7 +120,11 @@ def test_peak_sunny_holds():
     # remaining=10.0 accounts for Rule 40 home load floor (1.2 kW * 3.9h ≈ 4.7 kWh deducted).
     ctx = ea.compute_decision_context(
         mk_state(60, 11, "good", 3.2, 10.0), flat(16), [], now_at(11))
-    check("peak sunny -> hold", ctx["recommended"]["action"] == "hold", ctx["recommended"])
+    # Rule 41 (2026-12-09): with solar in surplus the verdict is a gentle self_consumption charge
+    # to the firmware cap (80) so Optimized Charging absorbs the surplus instead of exporting it.
+    check("peak sunny, solar surplus -> gentle solar-soak charge to 80",
+          ctx["recommended"]["action"] == "charge" and ctx["recommended"]["mode"] == "self_consumption"
+          and ctx["recommended"]["target_pct"] == 80, ctx["recommended"])
     check("peak sunny solar_will_cover (not target_met)", ctx["recommended"]["rule_fired"] == "peak_solar_will_cover",
           ctx["recommended"])
 
@@ -371,7 +375,9 @@ def test_peak_sponge_solar_improves_to_hold():
     state = mk_state(75, 11, "good", 3.0, 8.0, price=11.0)
     ctx = ea.compute_decision_context(state, flat(11), [], now_at(11, 0))
     r = ctx["recommended"]
-    check("peak_sponge_solar_improves: solar covers gap → hold", r["action"] == "hold", r)
+    check("peak_sponge_solar_improves: solar covers gap → solar-soak charge (Rule 41)",
+          r["rule_fired"] == "peak_solar_will_cover" and r["action"] == "charge"
+          and r["mode"] == "self_consumption", r)
 
 
 def test_peak_target_met_label_at_85():
@@ -1751,8 +1757,8 @@ def test_rule37_opportunistic_topup():
           r["rule_fired"] == "peak_opportunistic_topup" and r["action"] == "charge"
           and r["mode"] == "self_consumption" and r["target_pct"] == 95, r)
     r = run(71, 8.0, 14, 6.0)   # summer: target == floor 85 → override must NOT fire
-    check("rule37 summer: hold preserved (solar covers, no grid top-up)",
-          r["rule_fired"] == "peak_solar_will_cover" and r["action"] == "hold", r)
+    check("rule37 summer: no top-up (solar covers; Rule 41 solar-soak charge to 80 only)",
+          r["rule_fired"] == "peak_solar_will_cover" and r["target_pct"] == 80, r)
     r = run(88, 25.0, 13, 0.0)  # winter but expensive → cheap-gate blocks it
     check("rule37 winter+expensive: cheap-gated, holds peak_target_met (no forced slam)",
           r["rule_fired"] == "peak_target_met" and r["action"] == "hold", r)
@@ -1760,8 +1766,8 @@ def test_rule37_opportunistic_topup():
     check("rule37 winter+cheap above floor: top-up toward 95",
           r["rule_fired"] == "peak_opportunistic_topup" and r["target_pct"] == 95, r)
     r = run(71, 8.0, 14, 0.0, seasonal=False)  # kill-switch off
-    check("rule37 kill-switch off: no top-up, hold preserved",
-          r["rule_fired"] == "peak_solar_will_cover" and r["action"] == "hold", r)
+    check("rule37 kill-switch off: no top-up (Rule 41 solar-soak charge to 80 only)",
+          r["rule_fired"] == "peak_solar_will_cover" and r["target_pct"] == 80, r)
 
 
 def test_rule38_overnight_insurance_fires():
@@ -1949,8 +1955,26 @@ def test_rule40_latch_killswitch():
         ea.DEADLINE_CHARGE_LATCH = _sv
 
 
+def test_rule41_no_grid_charge_without_solar_surplus():
+    """2026-12-10 regression: just after midnight Solcast 'remaining today' resets to the full sunny
+    day, so solar covers the target — but there is no solar yet. The Rule 41 solar-soak charge must
+    NOT fire (reserve > SoC would grid-charge at ~1.7 kW); hold instead, as before Rule 41."""
+    for h, m in [(0, 5), (1, 35), (6, 0)]:
+        st = mk_state(70, h, "na", 0.0, 30.0, price=25.0, remaining_corrected=30.0)
+        st["home_load_kw"] = 0.6
+        r = ea.compute_decision_context(st, flat(25), [], now_at(h, m))["recommended"]
+        check(f"rule41 {h:02d}:{m:02d} no solar surplus -> hold (no overnight grid charge)",
+              r["action"] == "hold" and r["rule_fired"] == "peak_solar_will_cover", r)
+    # Morning, solar up but below house load: still no surplus to soak -> hold.
+    st = mk_state(70, 8, "good", 0.4, 30.0, remaining_corrected=30.0)
+    st["home_load_kw"] = 0.6
+    r = ea.compute_decision_context(st, flat(16), [], now_at(8))["recommended"]
+    check("rule41 solar below load -> hold", r["action"] == "hold", r)
+
+
 if __name__ == "__main__":
     for fn in [test_manual_override,
+               test_rule41_no_grid_charge_without_solar_surplus,
                test_rule37_solar_after_hour,
                test_rule37_deadline_target_pct,
                test_rule37_opportunistic_topup,
