@@ -9,6 +9,9 @@
 - **Known gaps:** 80→85% relies on Powerwall absorbing solar above reserve naturally. Autonomous export guard weakened (reserve=100 → capped to 80). Both to be monitored.
 - **Connected_to_tesla: off** was also observed but was not the cause (confirmed by user: not thermal, not connectivity — it was the firmware feature).
 - Deployed to Pi, committed and pushed.
+- **Post-fix observation:** Powerwall charged past 80% reserve to 87%+ from solar — Optimized Charging firmware caps the API setpoint at 80% but does not block self_consumption solar absorption above it. The 80→85% gap concern is a non-issue.
+- **Demand window analysis (all months Jun-Dec):** Solar covers demand window load until ~18:30 in Dec (summer) down to ~15:30 in Jun/Jul (winter). Even at p95 worst-case, no month needs more than 65% SoC at 3pm — the 85% target has 20%+ headroom every month. Worst single day: Aug 9 (6.7 kWh deficit, 65% needed). Decision: **keep 85% target** — solar fills it for free on good days, and the data will improve through Jan/Feb before any change.
+- **EV as solar soak:** User manually set Zappi to Eco+ to absorb surplus after battery fills. Summer profile makes this the primary value play — every kWh to the EV beats 1¢ FIT export.
 
 ## 2026-12-04 (session — Rule 40: home load floor + deadline charge latch)
 
