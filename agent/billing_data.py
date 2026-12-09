@@ -10,6 +10,11 @@ Pushes:
 
 Run daily via cron on the Pi, or manually:
     cd ~/home-energy-agent/agent && source venv/bin/activate && python3 billing_data.py
+
+The sensors are pushed over the REST API, so they do not survive an HA restart.
+`--if-missing` exits quietly when sensor.billing_monthly_data already exists in HA;
+run it hourly from cron so the Billing tab self-heals within an hour of a restart
+instead of staying broken until the next daily run.
 """
 
 import json
@@ -53,7 +58,7 @@ GST_RATE          = 0.10
 # Historical bill data from PDFs + bill_comparison_36months.csv.
 # Format: {month: {bill_total, usage_cost, supply_cost, demand_cost, amber_fee,
 #                   gst, export_credit, usage_kwh, export_kwh}}
-# Covers Jan 2023 – Jul 2026. Demand tariff started ~Jul 2024.
+# Covers Jan 2023 – Nov 2026. Demand tariff started ~Jul 2024.
 # Months marked [R] include a $75 NSW Energy Bill Relief rebate in bill_total
 # not reflected in export_credit (solar export only).
 # export_kwh sourced from PDF bills for all months.
@@ -187,6 +192,19 @@ HISTORICAL_BILLS = {
     "2026-07": {"bill_total": 132.97, "usage_cost": 58.16, "supply_cost": 34.08,
                 "demand_cost": 6.49,   "amber_fee": 23.16, "gst": 12.20,
                 "export_credit": 1.12, "usage_kwh": 481.7, "export_kwh": 19.7},
+    # Aug–Nov 2026 transcribed 2026-12-10 from the Amber bill PDFs (emailed monthly).
+    "2026-08": {"bill_total": 130.95, "usage_cost": 60.01, "supply_cost": 34.08,
+                "demand_cost": 2.96,   "amber_fee": 23.16, "gst": 12.02,
+                "export_credit": 1.28, "usage_kwh": 532.8, "export_kwh": 24.0},
+    "2026-09": {"bill_total": 88.06,  "usage_cost": 27.09, "supply_cost": 32.99,
+                "demand_cost": 0,      "amber_fee": 22.42, "gst": 8.25,
+                "export_credit": 2.69, "usage_kwh": 231.8, "export_kwh": 92.4},
+    "2026-10": {"bill_total": 60.65,  "usage_cost": 26.31, "supply_cost": 34.08,
+                "demand_cost": 0,      "amber_fee": 23.16, "gst": 8.36,
+                "export_credit": 31.26, "usage_kwh": 167.9, "export_kwh": 194.6},
+    "2026-11": {"bill_total": 90.15,  "usage_cost": 24.39, "supply_cost": 32.99,
+                "demand_cost": 15.40,  "amber_fee": 22.42, "gst": 9.53,
+                "export_credit": 14.58, "usage_kwh": 167.3, "export_kwh": 191.1},
 }
 
 
@@ -251,8 +269,10 @@ def fetch_current_month_from_api():
     supply_cost = days_in_month * DAILY_SUPPLY_RATE
 
     peak_kw = max(demand_kw_intervals) if demand_kw_intervals else 0.0
-    # Estimate demand charge from peak kW (derived from Jul 2026 bill: ~$5.15/kW)
-    demand_rate_per_kw = 5.15
+    # EA116 peak demand is billed per kW of the month's peak 30-min average.
+    # Bills Jul–Nov 2026 show $11.85–12.25/kW (Nov 2026: 1.30 kW -> $15.40).
+    # The old 5.15 figure understated the current-month estimate by ~2.3x.
+    demand_rate_per_kw = 11.85
     demand_cost = peak_kw * demand_rate_per_kw if is_demand_month else 0.0
 
     subtotal = usage_cost + supply_cost + demand_cost + AMBER_MEMBERSHIP
@@ -293,7 +313,18 @@ def push_sensor(entity_id, state, attributes):
     return r.ok
 
 
+def sensor_present(entity_id):
+    """True if HA currently has a real state for entity_id."""
+    try:
+        r = requests.get(f"{HA_URL}/api/states/{entity_id}", headers=HA_HEADERS, timeout=10)
+    except requests.RequestException:
+        return False
+    return r.ok and r.json().get("state") not in (None, "unknown", "unavailable")
+
+
 def main():
+    if "--if-missing" in sys.argv[1:] and sensor_present("sensor.billing_monthly_data"):
+        return
     print("billing_data.py — fetching monthly billing data")
 
     # Build the monthly dataset: historical + current month from API

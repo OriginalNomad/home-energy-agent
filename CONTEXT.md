@@ -301,7 +301,9 @@ Key agent capabilities added 2026-08-12:
   computed seasonal target) instead of the old template sensor. Automation reverts correctly at 95% (winter) or 85% (summer).
 - **Billing dashboard.** `agent/billing_data.py` fetches monthly billing data from Amber API (historical
   bills + current month estimate) and pushes `sensor.billing_monthly_data` to HA. 4 ApexCharts cards:
-  bill total, demand charges, FIT credits, stacked breakdown.
+  bill total, demand charges, FIT credits, stacked breakdown. **Sensor is push-only — lost on every HA
+  restart.** Pi cron runs `billing_data.py --if-missing` hourly (+ full run 02:15) so it self-heals.
+  History is hardcoded `HISTORICAL_BILLS` (Jan 2023 – Nov 2026); add each new monthly bill by hand.
 - Full suite **262 decision / 25 optimizer / 11 build_models, 0 fail**.
 
 Key agent capabilities added 2026-08-08 (built, shipped off, enabled 2026-08-12):
