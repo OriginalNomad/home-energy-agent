@@ -1,0 +1,64 @@
+# Energy Flows card — Power Flow Card Plus (HACS), Energy Dashboard view.
+#
+# The dashboard is storage-mode (UI-managed), so this file is NOT deployed by
+# deploy_ha_config.sh. It is the version-controlled reference: paste it into the
+# card's YAML editor (Edit dashboard → card → Show code editor).
+#
+# What changed vs the previous card (2026-12-09):
+#   grid: tesla_powerwall_2_site_power → site_grid_power_w
+#     The Powerwall grid CT is downstream of the Zappi, so solar feeding the EV
+#     was shown as grid export. site_grid_power_w = Powerwall CT + EV draw, i.e.
+#     what the meter actually sees.
+#   home.subtract_individual: true
+#     Home is computed from solar + battery + grid, which now includes the EV.
+#     This makes the home bubble show the house only, with the EV as its own node.
+#
+# Sign conventions (card defaults, no `invert_state` needed):
+#   grid    + = import, − = export      (site_grid_power_w, W)
+#   battery + = discharge, − = charge   (tesla_powerwall_2_battery_power, kW)
+type: custom:power-flow-card-plus
+title: Energy Flows
+entities:
+  grid:
+    entity: sensor.site_grid_power_w
+  solar:
+    entity: sensor.solar_power_w
+    display_zero_state: true
+  battery:
+    entity: sensor.tesla_powerwall_2_battery_power
+    state_of_charge: sensor.tesla_powerwall_2_battery
+  home:
+    subtract_individual: true
+  individual:
+    - entity: sensor.home_ev_charger_zappi_myenergi_home_ev_charger_zappi_power_charging
+      name: EV
+      icon: mdi:car-electric
+      display_zero_state: true
+      color: "#00bcd4"
+      secondary_info:
+        entity: select.home_ev_charger_zappi_myenergi_home_ev_charger_zappi_charge_mode
+clickable_entities: true
+display_zero_lines:
+  mode: show
+  transparency: 50
+  grey_color: [189, 189, 189]
+use_new_flow_rate_model: true
+base_decimals: 0
+kilo_decimals: 1
+min_flow_rate: 0.75
+max_flow_rate: 6
+max_expected_power: 2000
+min_expected_power: 0.01
+kilo_threshold: 1000
+mega_threshold: 1000000
+transparency_zero_lines: 0
+sort_individual_devices: false
+
+---
+# "Grid Charging (last 8 hrs)" history-graph: swap its
+#   sensor.tesla_powerwall_2_site_power
+# for
+#   sensor.site_grid_power_w
+# (and optionally add sensor.home_ev_charger_zappi_myenergi_home_ev_charger_zappi_power_charging
+#  so EV draw is visible alongside). Battery-charging-from-grid is still readable
+#  as grid import coinciding with negative battery power.

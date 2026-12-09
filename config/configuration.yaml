@@ -267,6 +267,46 @@ sensor:
     max_age:
       minutes: 30
 
+  # ── Whole-site energy (kWh) for the HA Energy dashboard ─────────────────────
+  # The Powerwall's own site_import/site_export counters are measured at the
+  # Powerwall grid CT, which sits DOWNSTREAM of the Zappi tap (CONTEXT.md →
+  # "Electrical topology"). They therefore (a) count solar flowing to the EV as
+  # "export" and (b) miss EV grid import entirely. These integrate the corrected
+  # whole-site power (see `Site Grid Power W` below) instead. Point the Energy
+  # dashboard's grid source at these, and add `EV Charging Energy` as an
+  # individual device. NB: `integration` YAML sensors load on an HA RESTART only —
+  # deploy_ha_config.sh's reloads do not create them.
+  - platform: integration
+    name: "Site Grid Import Energy"
+    unique_id: site_grid_import_energy
+    source: sensor.site_grid_import_w
+    unit_prefix: k
+    unit_time: h
+    method: left
+    round: 3
+    max_sub_interval:
+      minutes: 1
+  - platform: integration
+    name: "Site Grid Export Energy"
+    unique_id: site_grid_export_energy
+    source: sensor.site_grid_export_w
+    unit_prefix: k
+    unit_time: h
+    method: left
+    round: 3
+    max_sub_interval:
+      minutes: 1
+  - platform: integration
+    name: "EV Charging Energy"
+    unique_id: ev_charging_energy
+    source: sensor.home_ev_charger_zappi_myenergi_home_ev_charger_zappi_power_charging
+    unit_prefix: k
+    unit_time: h
+    method: left
+    round: 3
+    max_sub_interval:
+      minutes: 1
+
 template:
   # Is the current month a demand-charge (peak) month? Ausgrid EA116 applies the
   # 3–9pm demand charge in Nov, Dec, Jan, Feb, Mar, Jun, Jul, Aug.
@@ -322,6 +362,61 @@ template:
         state_class: measurement
         state: >
           {{ [0, -(states('sensor.tesla_powerwall_2_site_power') | float(0))] | max | round(2) }}
+
+      # ── Whole-site grid power (what the utility meter sees) ──────────────────
+      # `tesla_powerwall_2_site_power` is the Powerwall's grid CT, which is
+      # DOWNSTREAM of the Zappi (EV) tap. When solar surplus feeds the EV it leaves
+      # the Powerwall branch through that CT, so the Powerwall reports it as grid
+      # EXPORT even though nothing reaches the meter — the dashboard then showed
+      # "EV 1.6 kW + export 1.6 kW" for what was really solar → EV, grid 0.
+      #   true grid = Powerwall CT + EV draw   (W, + = import, − = export)
+      # Uses the fast local Powerwall reading plus the Zappi's charge power rather
+      # than the Harvi CT alone, so only the EV term carries myenergi's cloud lag.
+      # Cross-check against sensor.harvi_2134325_myenergi_harvi_2134325_power_ct_grid
+      # (main-incomer CT); a persistent gap would mean another load sits upstream.
+      # If myenergi is unavailable the EV term falls back to 0 (= old behaviour).
+      # Display/energy accounting only — the agent's control logic is unchanged.
+      - name: "Site Grid Power W"
+        unique_id: site_grid_power_w
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {{ (states('sensor.tesla_powerwall_2_site_power') | float(0) * 1000
+              + states('sensor.home_ev_charger_zappi_myenergi_home_ev_charger_zappi_power_charging') | float(0))
+             | round(0) }}
+        availability: >
+          {{ states('sensor.tesla_powerwall_2_site_power') not in ['unavailable', 'unknown'] }}
+      - name: "Site Grid Import W"
+        unique_id: site_grid_import_w
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {{ [0, states('sensor.site_grid_power_w') | float(0)] | max }}
+        availability: >
+          {{ states('sensor.site_grid_power_w') not in ['unavailable', 'unknown'] }}
+      - name: "Site Grid Export W"
+        unique_id: site_grid_export_w
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {{ [0, -(states('sensor.site_grid_power_w') | float(0))] | max }}
+        availability: >
+          {{ states('sensor.site_grid_power_w') not in ['unavailable', 'unknown'] }}
+      # House + EV. `Home Power W` / load_power is the house branch only.
+      - name: "Site Total Load W"
+        unique_id: site_total_load_w
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {{ (states('sensor.tesla_powerwall_2_load_power') | float(0) * 1000
+              + states('sensor.home_ev_charger_zappi_myenergi_home_ev_charger_zappi_power_charging') | float(0))
+             | round(0) }}
+        availability: >
+          {{ states('sensor.tesla_powerwall_2_load_power') not in ['unavailable', 'unknown'] }}
 
       - name: "Powerwall Mode"
         icon: mdi:battery-charging-medium
