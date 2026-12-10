@@ -1520,3 +1520,30 @@ fires when SoC ≥ reserve, which is now 80% not 100%. To be monitored.
 **Kill-switch:** Set `MAX_BACKUP_RESERVE_PCT = 100` to revert the cap (if firmware is rolled back).
 The `peak_solar_will_cover` charge-vs-hold change has no separate switch — revert the code if needed.
 
+
+### Rule 42 — Negative FIT solar soak (2026-12-10)
+
+**Incident:** 2026-12-10, battery stalled at 85% from 9am to 3pm while exporting solar
+surplus at FIT = −1¢. The agent fired `target_met` → hold because SoC (85%) equalled the
+demand floor (`grid_target_pct` = 85%). Five+ hours of surplus solar exported at a loss.
+
+**Root cause:** No rule existed to charge the battery above the demand floor when the
+feed-in tariff is at or below zero. The EV had `ev_case6_negative_fit_solar_dump` for
+this scenario, but nothing equivalent for the battery. When the EV is unplugged, all
+surplus solar goes to grid regardless of price.
+
+**Fix:** Post-verdict override (same pattern as Rules 30, 37, 38). When FIT ≤ 0 and
+solar exceeds home load (surplus being exported), override any hold to charge the battery
+to `PRACTICAL_MAX_PCT` (95%) in self_consumption mode. Fires in both peak and non-peak months.
+
+**Conditions:**
+1. `NEGATIVE_FIT_SOAK = True` (kill-switch)
+2. Not in demand window (Rule 2 absolute)
+3. `fit_price ≤ NEGATIVE_FIT_THRESHOLD_C` (default: 0.0¢)
+4. `solar_now > home_load_kw` (real surplus being exported)
+5. `soc < PRACTICAL_MAX_PCT` (battery has room)
+6. Current verdict is a hold (don't override existing charges)
+
+**Kill-switch:** `NEGATIVE_FIT_SOAK = False`
+
+**JSONL field:** `negative_fit_soak: true/false` in computed context.

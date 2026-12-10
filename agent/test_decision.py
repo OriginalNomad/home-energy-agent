@@ -50,7 +50,8 @@ def mk_state(soc, hour, accuracy="good", solar_kw=3.0, remaining=8.0,
             "soc_gateway_pct": gateway if gateway is not None else soc,
             "grid_target_pct": grid_target, "reserve_pct": 5, "mode": "self_consumption",
         },
-        "grid": {"price_cents_kwh": price, "in_cheap_window": True},
+        "grid": {"price_cents_kwh": price, "in_cheap_window": True,
+                 "fit_price_cents_kwh": 5.0, "fit_descriptor": "normal"},
         "solar": {"current_kw": solar_kw, "forecast_remaining_kwh": remaining,
                   "forecast_remaining_corrected_kwh": remaining_corrected,
                   "forecast_accuracy": acc_map[accuracy]},
@@ -1972,6 +1973,74 @@ def test_rule41_no_grid_charge_without_solar_surplus():
     check("rule41 solar below load -> hold", r["action"] == "hold", r)
 
 
+def test_rule42_negative_fit_solar_soak_fires():
+    """FIT ≤ 0 + solar surplus + SoC below 95% → soak surplus into battery (Rule 42)."""
+    state = mk_state(85, 12, "good", 4.0, 10.0, is_peak=True, grid_target=85, price=6)
+    state["grid"]["fit_price_cents_kwh"] = -1.0
+    state["home_load_kw"] = 0.7
+    ctx = ea.compute_decision_context(state, flat(6), [], now_at(12))
+    r = ctx["recommended"]
+    check("rule42: fires at negative FIT with surplus", r["rule_fired"] == "negative_fit_solar_soak", r)
+    check("rule42: charges to 95%", r["target_pct"] == 95, r)
+    check("rule42: self_consumption mode", r["mode"] == "self_consumption", r)
+    # Also fires in non-peak months
+    state2 = mk_state(85, 12, "good", 4.0, 10.0, is_peak=False, grid_target=85, price=6)
+    state2["grid"]["fit_price_cents_kwh"] = -1.0
+    state2["home_load_kw"] = 0.7
+    ctx2 = ea.compute_decision_context(state2, flat(6), [], now_at(12))
+    r2 = ctx2["recommended"]
+    check("rule42: fires in non-peak too", r2["rule_fired"] == "negative_fit_solar_soak", r2)
+
+
+def test_rule42_positive_fit_does_not_fire():
+    """FIT > 0 → no solar soak override, target_met holds."""
+    state = mk_state(85, 12, "good", 4.0, 10.0, is_peak=True, grid_target=85, price=6)
+    state["grid"]["fit_price_cents_kwh"] = 5.0
+    state["home_load_kw"] = 0.7
+    ctx = ea.compute_decision_context(state, flat(6), [], now_at(12))
+    r = ctx["recommended"]
+    check("rule42: does not fire at positive FIT",
+          r["rule_fired"] != "negative_fit_solar_soak", r)
+
+
+def test_rule42_no_surplus_does_not_fire():
+    """FIT negative but solar below home load → no surplus, no soak."""
+    state = mk_state(85, 12, "good", 0.5, 10.0, is_peak=True, grid_target=85, price=6)
+    state["grid"]["fit_price_cents_kwh"] = -1.0
+    state["home_load_kw"] = 0.7
+    ctx = ea.compute_decision_context(state, flat(6), [], now_at(12))
+    r = ctx["recommended"]
+    check("rule42: does not fire without solar surplus",
+          r["rule_fired"] != "negative_fit_solar_soak", r)
+
+
+def test_rule42_demand_window_does_not_fire():
+    """FIT negative in demand window → Rule 2 is absolute, no grid import."""
+    state = mk_state(85, 16, "good", 4.0, 2.0, is_peak=True, grid_target=85, price=25)
+    state["grid"]["fit_price_cents_kwh"] = -1.0
+    state["home_load_kw"] = 0.7
+    ctx = ea.compute_decision_context(state, flat(25), [], now_at(16))
+    r = ctx["recommended"]
+    check("rule42: does not fire in demand window",
+          r["rule_fired"] != "negative_fit_solar_soak", r)
+
+
+def test_rule42_killswitch():
+    """NEGATIVE_FIT_SOAK=False disables Rule 42."""
+    _sv = ea.NEGATIVE_FIT_SOAK
+    try:
+        ea.NEGATIVE_FIT_SOAK = False
+        state = mk_state(85, 12, "good", 4.0, 10.0, is_peak=True, grid_target=85, price=6)
+        state["grid"]["fit_price_cents_kwh"] = -1.0
+        state["home_load_kw"] = 0.7
+        ctx = ea.compute_decision_context(state, flat(6), [], now_at(12))
+        r = ctx["recommended"]
+        check("rule42 killswitch: does not fire when disabled",
+              r["rule_fired"] != "negative_fit_solar_soak", r)
+    finally:
+        ea.NEGATIVE_FIT_SOAK = _sv
+
+
 if __name__ == "__main__":
     for fn in [test_manual_override,
                test_rule41_no_grid_charge_without_solar_surplus,
@@ -2078,7 +2147,12 @@ if __name__ == "__main__":
                test_rule40_deadline_latch_sustains_autonomous_through_sunny_moment,
                test_rule40_deadline_latch_releases_when_target_met,
                test_rule40_no_latch_without_prior_autonomous,
-               test_rule40_latch_killswitch]:
+               test_rule40_latch_killswitch,
+               test_rule42_negative_fit_solar_soak_fires,
+               test_rule42_positive_fit_does_not_fire,
+               test_rule42_no_surplus_does_not_fire,
+               test_rule42_demand_window_does_not_fire,
+               test_rule42_killswitch]:
         print(f"\n{fn.__name__}")
         fn()
     print(f"\n{'='*50}\n{_passed} passed, {_failed} failed")

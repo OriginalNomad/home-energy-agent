@@ -1,5 +1,14 @@
 # Energy System Control Log
 
+## 2026-12-10 (session — Rule 42 negative FIT solar soak)
+
+- **Incident:** Battery stalled at 85% from 9am to 3pm while exporting solar surplus at FIT = −1¢. Agent fired `target_met` → hold because SoC equalled `grid_target_pct` (85%). Five+ hours of ~3.5 kW surplus exported at a loss.
+- **Root cause:** No rule to charge the battery above the demand floor when FIT is at or below zero. The EV already had `ev_case6_negative_fit_solar_dump`, but nothing equivalent for the battery.
+- **Fix (Rule 42):** Post-verdict override — when FIT ≤ 0 and solar exceeds home load, override any hold to charge to 95% (`PRACTICAL_MAX_PCT`) in self_consumption mode. Kill-switch: `NEGATIVE_FIT_SOAK = False`.
+- **Also noted:** Solcast "actual" reading showed 0 W at 14:53 despite 4.28 kW at 14:30 and clear grid export of −3.54 kW. Likely a Solcast HA integration sensor issue, not agent-related (agent reads `sensor.solar_power_w` from Powerwall gateway directly).
+- **Tests:** 281 passed, 1 pre-existing failure. 5 new Rule 42 tests added.
+- **Deployed:** Pending.
+
 ## 2026-12-10 (session — Billing tab broken after HA restart; data extended to Nov 2026)
 
 - **Symptom (user):** every card on Energy Agent → Billing showed broken sensors.

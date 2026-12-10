@@ -675,7 +675,16 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 ## What to watch for
 
-**Open from 2026-12-09 — watch these first:**
+**Open from 2026-12-10 — watch these first:**
+
+- **Rule 42: negative FIT solar soak (2026-12-10).** Battery stalled at 85% for 5+ hours exporting
+  solar surplus at FIT = −1¢. Post-verdict override: when FIT ≤ 0 and solar exceeds home load,
+  charge to 95% (PRACTICAL_MAX_PCT) in self_consumption mode. Kill-switch: `NEGATIVE_FIT_SOAK = False`.
+  **Watch:** (1) Does the Powerwall respond to the higher reserve and absorb solar? (2) Does it also
+  pull grid at ~1.6 kW (acceptable if spread is positive)? (3) Does it correctly NOT fire at positive FIT?
+  Tests: 281 passed, 1 pre-existing Rule 37 failure.
+
+**Open from 2026-12-09:**
 
 - **Rule 41: firmware Optimized Charging workaround + 80% reserve cap (2026-12-09).** Tesla firmware
   introduced "Optimized Charging" (delays solar absorption, no toggle to disable) and capped
