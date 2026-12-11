@@ -1357,15 +1357,21 @@ PRACTICAL_MAX_PCT  = 95    # opportunistic ceiling (5% longevity / forecast-erro
 RULE37_TOPUP_PRICE_CEIL = 15.0   # ¢ — sponge-window cheap ceiling for the opportunistic top-up
 _RULE37_TOPUP_OVERRIDABLE = frozenset({"peak_target_met", "peak_solar_will_cover", "peak_on_track"})
 
-# ── Rule 42 — negative FIT solar soak ─────────────────────────────────────────
-# When the feed-in tariff is at or below zero the household PAYS to export solar
-# surplus. Holding at the 85% demand floor while exporting at −1¢ wastes money
-# on every kWh that could have been stored instead. This override soaks surplus
-# solar into the battery up to PRACTICAL_MAX_PCT (95%).
-# Only fires when there is actual solar surplus (solar > home load) and the
-# verdict is a hold. Uses self_consumption mode (solar-priority charging).
-NEGATIVE_FIT_SOAK = True
-NEGATIVE_FIT_THRESHOLD_C = 0.0   # ¢ — soak when FIT ≤ this
+# ── Rule 42 — solar surplus soak ──────────────────────────────────────────────
+# When the Powerwall has capacity (SoC < 95%) and solar exceeds home load,
+# surplus should go into the battery rather than being exported — provided the
+# value of storing (avoided future import at demand-window prices) exceeds the
+# value of exporting (FIT). Comparison: FIT < next_expensive (max forward
+# price in the 6h lookahead, typically the demand-window peak).
+# Originally FIT ≤ 0 only (2026-12-10); broadened 2026-12-11 after the battery
+# stalled at 88% exporting 2 kW at FIT = 7¢ while demand-window prices were 25¢.
+# This also works around Tesla firmware "Optimized Charging" which delays solar
+# absorption in self_consumption mode — setting reserve above SoC forces the
+# charge (same mechanism as Rule 41's solar-soak workaround).
+SOLAR_SURPLUS_SOAK = True
+_RULE42_OVERRIDABLE = frozenset({
+    "target_met", "peak_target_met", "peak_on_track",
+})
 
 # ── Rule 38 — overnight insurance for peak-day eves ─────────────────────────────────────
 # On a peak-day overnight hold, if the battery is projected to drain below a threshold before
@@ -2250,19 +2256,20 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
             and not _solar_will_reach_target):
         rec = verdict("charge", deadline_target, "self_consumption", "peak_opportunistic_topup")
 
-    # Rule 42 — negative FIT solar soak. When the feed-in tariff is at or below zero, the
-    # household pays to export surplus solar. Override any hold to charge the battery up to
-    # PRACTICAL_MAX_PCT (95%) in self_consumption mode, absorbing the surplus that would
-    # otherwise cost money to export. Fires in both peak and non-peak months.
-    _fit_has_surplus = solar_now > home_load_kw
-    _negative_fit_soak = False
-    if (NEGATIVE_FIT_SOAK and not in_demand
-            and fit_price <= NEGATIVE_FIT_THRESHOLD_C
-            and _fit_has_surplus
+    # Rule 42 — solar surplus soak. When surplus solar is being exported and storing it in the
+    # battery is more valuable than the FIT (i.e. FIT < max forward price), override the hold
+    # to charge to PRACTICAL_MAX_PCT (95%). Also works around Tesla firmware "Optimized Charging"
+    # which stops absorbing solar surplus in self_consumption mode with low reserve.
+    _has_solar_surplus = solar_now > home_load_kw
+    _solar_surplus_soak = False
+    if (SOLAR_SURPLUS_SOAK and not in_demand
+            and fit_price < next_expensive
+            and _has_solar_surplus
             and soc < PRACTICAL_MAX_PCT
-            and rec.get("action") == "hold"):
-        rec = verdict("charge", PRACTICAL_MAX_PCT, "self_consumption", "negative_fit_solar_soak")
-        _negative_fit_soak = True
+            and rec.get("action") == "hold"
+            and rec.get("rule_fired") in _RULE42_OVERRIDABLE):
+        rec = verdict("charge", PRACTICAL_MAX_PCT, "self_consumption", "solar_surplus_soak")
+        _solar_surplus_soak = True
 
     # Rule 38 — overnight insurance for peak-day eves. On a nighttime peak-day hold (or Rule
     # 30's low survive target), if the battery is projected to drain below the margin before
@@ -2319,7 +2326,7 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
         "net_expected_solar_kwh":  round(net_expected_solar, 2),
         "projection_load_kw":      round(_projection_load_kw, 2),
         "deadline_latch_active":   _deadline_latch if is_peak else False,
-        "negative_fit_soak":       _negative_fit_soak,
+        "solar_surplus_soak":      _solar_surplus_soak,
         "solar_can_cover":         solar_can_cover,
         "hours_to_cheap_end":  round(hours_to_cheap_end, 2),
         "hours_to_2_55pm":     round(hours_to_2_55, 2),
@@ -2984,7 +2991,7 @@ _RULE_SYNTHESIS = {
     "demand_window_active":         "In demand window — no grid import (Rule 2)",
     "overnight_insurance":          "Overnight drain projected — insurance charge",
     "survival_floor_defend":        "At survival floor — defending with gentle charge",
-    "negative_fit_solar_soak":      "Negative FIT — absorbing solar surplus into battery (Rule 42)",
+    "solar_surplus_soak":           "Solar surplus → battery (FIT < forward price) — Rule 42",
 }
 
 

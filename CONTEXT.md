@@ -677,12 +677,13 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 **Open from 2026-12-10 — watch these first:**
 
-- **Rule 42: negative FIT solar soak (2026-12-10).** Battery stalled at 85% for 5+ hours exporting
-  solar surplus at FIT = −1¢. Post-verdict override: when FIT ≤ 0 and solar exceeds home load,
-  charge to 95% (PRACTICAL_MAX_PCT) in self_consumption mode. Kill-switch: `NEGATIVE_FIT_SOAK = False`.
-  **Watch:** (1) Does the Powerwall respond to the higher reserve and absorb solar? (2) Does it also
-  pull grid at ~1.6 kW (acceptable if spread is positive)? (3) Does it correctly NOT fire at positive FIT?
-  Tests: 281 passed, 1 pre-existing Rule 37 failure.
+- **Rule 42: solar surplus soak (2026-12-10, broadened 2026-12-11).** Battery stalled at 85-88%
+  exporting surplus solar. Now fires when FIT < forward max price (not just negative FIT), overriding
+  target-met holds to charge to 95% in self_consumption mode. Also works around Tesla firmware
+  "Optimized Charging." Kill-switch: `SOLAR_SURPLUS_SOAK = False`.
+  **Watch:** (1) Does it correctly soak surplus when FIT < demand-window prices? (2) Does it hold
+  when FIT ≥ forward max? (3) Does it leave other holds (wait_for_cheap, solar_will_cover) alone?
+  Tests: 282 passed, 1 pre-existing Rule 37 failure.
 
 **Open from 2026-12-09:**
 

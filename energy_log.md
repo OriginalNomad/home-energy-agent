@@ -1,5 +1,13 @@
 # Energy System Control Log
 
+## 2026-12-11 (session — Rule 42 broadened: solar surplus soak)
+
+- **Incident:** Battery stalled at 88% again, exporting 2 kW surplus solar at FIT = 7¢ while demand-window prices were 25¢. Rule 42 (deployed yesterday) didn't fire because FIT was positive (threshold was ≤ 0¢).
+- **Root cause:** The FIT ≤ 0 threshold was too narrow. At FIT = 7¢ with forward prices at 25¢, storing surplus solar (free energy) to avoid 25¢ import is clearly better than exporting at 7¢.
+- **Fix:** Broadened Rule 42 from `fit_price ≤ 0` to `fit_price < next_expensive` (max forward price in 6h lookahead). Renamed `NEGATIVE_FIT_SOAK` → `SOLAR_SURPLUS_SOAK`, rule fired `negative_fit_solar_soak` → `solar_surplus_soak`. Added whitelist `_RULE42_OVERRIDABLE` = {target_met, peak_target_met, peak_on_track} to avoid overriding legitimate holds (wait_for_cheap, solar_will_cover, etc.). Also works around Tesla firmware "Optimized Charging" which prevents solar absorption in self_consumption mode.
+- **Tests:** 282 passed, 1 pre-existing Rule 37 failure. 7 Rule 42 tests (3 new: positive FIT fires, high FIT doesn't fire, existing updated).
+- **Also noted:** HA security advisory — update to 2026.12.2 for critical orjson vulnerability.
+
 ## 2026-12-10 (session — Rule 42 negative FIT solar soak)
 
 - **Incident:** Battery stalled at 85% from 9am to 3pm while exporting solar surplus at FIT = −1¢. Agent fired `target_met` → hold because SoC equalled `grid_target_pct` (85%). Five+ hours of ~3.5 kW surplus exported at a loss.
