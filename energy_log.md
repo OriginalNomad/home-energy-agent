@@ -8,6 +8,7 @@
 - **Fix (Rule 43):** peak deadline maths count only corrected solar forecast before 3pm (`forecast_before_deadline_kwh`); in the sponge window `peak_solar_will_cover` keeps a gentle charge instead of clearing reserve. Replay tests of the 11:30 and 14:00 cycles now charge (14:00 → autonomous).
 - **Tests:** 292 passed, 1 pre-existing Rule 37 failure (also fails on main). Optimizer 34/34.
 - **Not done:** no live charge today (inside the window it would set the month's demand peak).
+- **Card fixed (14:56–14:58):** via HA websocket `lovelace/config/save`: goal fixed 85/80, solar → `sensor.solar_power_w`, grid headroom = goal − SoC, solar term = Solcast `detailedForecast` periods before the deadline (fallback remaining-today). Backup `~/lovelace.energy_dashboard.bak-20261212` on the Pi. PR 6 merged 14:57.
 
 ## 2026-12-11 (session — Rule 42 broadened: solar surplus soak)
 
