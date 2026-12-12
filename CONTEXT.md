@@ -682,8 +682,10 @@ Counts below were read from the live HA, not from the file. To re-verify:
   and in the sponge window the rule keeps a gentle charge rather than clearing reserve to 5%.
   Kill-switches `PRE_DEADLINE_SOLAR_ONLY`, `PEAK_SPONGE_NO_DRAIN`. **Watch:** next peak days reach
   ≥85% by 2:55pm; `solar_before_deadline_kwh` in decisions.jsonl looks sane (0 after 3pm).
-  **Card still wrong:** Battery Forecast & Control goal = reserve, and it reads the dead
-  `sensor.solaredge_current_power` — fix in the HA UI (goal 85/80; solar → `sensor.solar_power_w`).
+  **Card fixed same day (HA UI, storage dashboard):** Battery Forecast & Control goal is now fixed
+  85/80 (was = reserve), solar reads `sensor.solar_power_w` (was the dead `solaredge_current_power`),
+  and the projection counts only Solcast periods before the deadline. Backup on the Pi:
+  `~/lovelace.energy_dashboard.bak-20261212`.
 
 **Open from 2026-12-10 — watch these first:**
 
