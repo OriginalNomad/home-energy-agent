@@ -2159,7 +2159,8 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
                     # later, then exported the surplus. Ride to the floor (Rule 30 is exempted
                     # for this hold — see SOLAR_COVERS_HOLDS).
                     rec = verdict("hold", None, None, "peak_solar_cover_ride_floor")
-                elif solar_now > home_load_kw or (PEAK_SPONGE_NO_DRAIN and in_sponge):
+                elif solar_now > home_load_kw or (PEAK_SPONGE_NO_DRAIN and in_sponge
+                                                    and now_h < DEMAND_DEADLINE):
                     # Firmware ~2026-12 "Optimized Charging" delays solar absorption
                     # unless reserve signals a target. While solar is in SURPLUS, a gentle
                     # self_consumption charge (reserve > SoC) makes the Powerwall absorb it now.
