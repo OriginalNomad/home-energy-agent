@@ -675,6 +675,16 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 ## What to watch for
 
+**Open from 2026-12-12 — watch these first:**
+
+- **Rule 43: pre-deadline solar only + no sponge-window drain.** 2026-12-12 the battery hit 3pm at 59%
+  because `peak_solar_will_cover` counted post-3pm solar. Now only corrected solar before 3pm counts,
+  and in the sponge window the rule keeps a gentle charge rather than clearing reserve to 5%.
+  Kill-switches `PRE_DEADLINE_SOLAR_ONLY`, `PEAK_SPONGE_NO_DRAIN`. **Watch:** next peak days reach
+  ≥85% by 2:55pm; `solar_before_deadline_kwh` in decisions.jsonl looks sane (0 after 3pm).
+  **Card still wrong:** Battery Forecast & Control goal = reserve, and it reads the dead
+  `sensor.solaredge_current_power` — fix in the HA UI (goal 85/80; solar → `sensor.solar_power_w`).
+
 **Open from 2026-12-10 — watch these first:**
 
 - **Rule 42: solar surplus soak (2026-12-10, broadened 2026-12-11).** Battery stalled at 85-88%
