@@ -1,5 +1,14 @@
 # Energy System Control Log
 
+## 2026-12-12 (session — battery entered demand window at 59%; Rule 43)
+
+- **Symptom (user, 14:41):** dashboard "Goal by 3pm: 59%", equal to SoC and reserve, "on track"; no grid charge to 85% before 3pm.
+- **Card (display only):** the Battery Forecast & Control card (storage dashboard `lovelace.energy_dashboard`, not in repo) sets `goal_soc = reserve if reserve > 20`. Since Rule 31 the reserve chases SoC + 6, so the "goal" always looks like current SoC. It also reads `sensor.solaredge_current_power`, which no longer exists (SolarEdge ONE migration), hence "solar unreliable — 0 kW". The agent's own goal_3pm_soc was 85 all day and it read solar correctly (2.67 kW at 13:30). Card not yet fixed.
+- **Real cause:** `peak_solar_will_cover` counted the whole day's remaining solar (10–14 kWh), most of it after 3pm, so kwh_needed_85 = 0 from 11:30 and the deadline escalation never fired. At 14:00 its hold branch cleared reserve to 5% and the battery discharged before the window. Shadow LP said charge to 100% four times.
+- **Fix (Rule 43):** peak deadline maths count only corrected solar forecast before 3pm (`forecast_before_deadline_kwh`); in the sponge window `peak_solar_will_cover` keeps a gentle charge instead of clearing reserve. Replay tests of the 11:30 and 14:00 cycles now charge (14:00 → autonomous).
+- **Tests:** 292 passed, 1 pre-existing Rule 37 failure (also fails on main). Optimizer 34/34.
+- **Not done:** no live charge today (inside the window it would set the month's demand peak).
+
 ## 2026-12-11 (session — Rule 42 broadened: solar surplus soak)
 
 - **Incident:** Battery stalled at 88% again, exporting 2 kW surplus solar at FIT = 7¢ while demand-window prices were 25¢. Rule 42 (deployed yesterday) didn't fire because FIT was positive (threshold was ≤ 0¢).

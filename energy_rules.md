@@ -1549,3 +1549,30 @@ to charge the battery to `PRACTICAL_MAX_PCT` (95%) in self_consumption mode.
 **Kill-switch:** `SOLAR_SURPLUS_SOAK = False`
 
 **JSONL field:** `solar_surplus_soak: true/false` in computed context.
+
+
+### Rule 43 — Pre-deadline solar only + no sponge-window drain (2026-12-12)
+
+**Incident (2026-12-12, peak month):** battery reached the 3pm demand window at ~59% instead of 85%.
+Decision log: 11:30–13:30 `peak_solar_will_cover` with `kwh_needed_85 = 0` against a corrected
+"remaining today" of 10–14 kWh; 14:00 (65%) the same rule took its no-surplus *hold* branch, which
+clears reserve to 5%, so the battery discharged (65% → 59% by 14:43) in the last hour before the window.
+The shadow LP said "charge to 100%" at 12:30, 13:00, 14:00 and 14:30.
+
+**Root cause:** `expected_solar` (and so `net_expected_solar` → `kwh_needed_85`) used the whole rest of
+the day's forecast. At 14:00, 6.9 kWh "remaining" was mostly post-3pm sun, so the deadline maths saw
+the gap as covered and never escalated (Rule 13 / Rule 40 never got a non-zero `kwh_needed_85`).
+
+**Fix A — `PRE_DEADLINE_SOLAR_ONLY`:** on a peak day before 2:55pm,
+`expected_solar = min(expected_solar, forecast_before_deadline_kwh)`, where
+`forecast_before_deadline_kwh = _corrected_solar_before_hour(periods, before_hour=15)` (bias-corrected
+Solcast periods before 3pm — the mirror of Rule 37's after-deadline figure). Never more optimistic than
+before; `None` (no period data) falls back to remaining-today.
+
+**Fix B — `PEAK_SPONGE_NO_DRAIN`:** inside the 10am–3pm sponge window, `peak_solar_will_cover` keeps the
+gentle self_consumption charge (reserve = SoC + 6, capped at 80%) even when solar is momentarily below
+load, instead of the hold that drops reserve to 5%. Outside the sponge window the 2026-12-10 overnight
+hold stands (no grid charge at night).
+
+**Kill-switches:** `PRE_DEADLINE_SOLAR_ONLY = False`, `PEAK_SPONGE_NO_DRAIN = False`.
+**JSONL field:** `solar_before_deadline_kwh` in the computed context.

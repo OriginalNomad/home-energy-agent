@@ -417,6 +417,8 @@ def get_current_state() -> dict:
     # Bias-corrected solar, computed once per cycle and cached. Feeds both the
     # dashboard sensor and (when USE_CORRECTED_SOLAR) the decision layer.
     _solar_bd = _corrected_solar_breakdown()
+    # Next-8h Solcast periods, read once: feeds the before/after-deadline splits (Rules 37, 43).
+    _solar_periods = get_solar_forecast()
 
     # Solar accuracy is judged against the *bias-corrected* this-hour forecast,
     # not raw Solcast — otherwise a normal winter morning (actual ~14% of raw
@@ -470,8 +472,14 @@ def get_current_state() -> dict:
             # Rule 37 — corrected Solcast energy expected AFTER the 3pm demand-window start.
             # Drives the seasonal deadline target (winter ≈0 → aim high; summer large → headroom).
             "forecast_after_deadline_kwh": _corrected_solar_after_hour(
-                get_solar_forecast(), (_model_params or {}).get("solar_correction"),
+                _solar_periods, (_model_params or {}).get("solar_correction"),
                 after_hour=15, min_samples=(_model_params or {}).get("min_samples", 5)),
+            # Rule 43 — corrected Solcast energy still to come BEFORE 3pm. The peak deadline maths
+            # can only count this; "remaining today" includes the afternoon, most of which arrives
+            # after the demand window has started.
+            "forecast_before_deadline_kwh": _corrected_solar_before_hour(
+                _solar_periods, (_model_params or {}).get("solar_correction"),
+                before_hour=15, min_samples=(_model_params or {}).get("min_samples", 5)),
             # Accuracy: actual kW vs the *bias-corrected* this-hour forecast
             # (Wh→kWh ≈ avg kW for the hour). Corrected ref stops normal winter
             # mornings reading "unreliable"; falls back to raw when uncalibrated.
@@ -1352,6 +1360,15 @@ PEAK_EVE_RUNUP = True
 # regardless, so `forecast_after_deadline_kwh` / `deadline_target_pct` are collected live even while
 # off — data for the replay and the informed enable. Flip to True (+ push) to activate.
 SEASONAL_DEADLINE_TARGET = True
+
+# ── Rule 43 — pre-deadline solar only + no sponge-window drain (2026-12-12) ──────────────
+# PRE_DEADLINE_SOLAR_ONLY: peak deadline maths (kwh_needed_85 → peak_solar_will_cover vs the
+#   escalation rules) counts only corrected solar forecast to arrive before 3pm, not the whole
+#   rest of the day. False reverts to remaining-today.
+# PEAK_SPONGE_NO_DRAIN: inside the sponge window, peak_solar_will_cover keeps a gentle charge
+#   instead of the hold that clears reserve to 5%. False reverts to the surplus-only charge.
+PRE_DEADLINE_SOLAR_ONLY = True
+PEAK_SPONGE_NO_DRAIN    = True
 DEMAND_FLOOR_PCT   = 85    # inviolable peak-month safety floor (escalation keyed here)
 PRACTICAL_MAX_PCT  = 95    # opportunistic ceiling (5% longevity / forecast-error margin)
 RULE37_TOPUP_PRICE_CEIL = 15.0   # ¢ — sponge-window cheap ceiling for the opportunistic top-up
@@ -1410,6 +1427,35 @@ def _corrected_solar_after_hour(periods, solar_correction=None, after_hour=15, m
         hh_str = t[11:13]
         try:
             if int(hh_str) < after_hour:
+                continue
+        except ValueError:
+            continue
+        ratio = 1.0
+        corr = (solar_correction or {}).get(hh_str, {})
+        if corr.get("n", 0) >= min_samples:
+            ratio = corr["ratio"]
+        total += _float(p.get("kw_est", 0.0)) * 0.5 * ratio
+    return round(total, 2)
+
+
+def _corrected_solar_before_hour(periods, solar_correction=None, before_hour=15, min_samples=5):
+    """Corrected Solcast energy (kWh) from forecast periods starting BEFORE `before_hour` (local
+    clock) — the only solar that can still fill the battery ahead of the 2:55pm deadline. Pure;
+    mirror of _corrected_solar_after_hour(). Returns None when there are no periods, so the caller
+    falls back to remaining-today (previous behaviour) rather than assuming zero solar.
+
+    `periods` is get_solar_forecast()'s next-8h slice. From 07:00 that reaches 15:00, so the sum
+    is complete; before 07:00 it misses the latest pre-3pm slots, which only makes it conservative."""
+    if not periods:
+        return None
+    total = 0.0
+    for p in periods:
+        t = str(p.get("time", ""))
+        if len(t) < 13:
+            continue
+        hh_str = t[11:13]
+        try:
+            if int(hh_str) >= before_hour:
                 continue
         except ValueError:
             continue
@@ -1927,6 +1973,15 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
 
     # Expected solar contribution to the demand deadline (0 if solar can't be trusted)
     expected_solar = 0.0 if solar_unreliable else remaining
+    # Rule 43 (2026-12-12) — on a peak day only solar arriving BEFORE the deadline can fill the
+    # battery for the demand window. `remaining` is the whole rest of the day, so at 14:00 it still
+    # counted ~5 kWh of post-3pm sun: kwh_needed_85 read 0 all afternoon, peak_solar_will_cover
+    # never escalated, and the battery entered 3pm at ~59% instead of 85%. Never more optimistic
+    # than before (min); falls back to `remaining` when the period breakdown is unavailable.
+    solar_before_deadline = solar.get("forecast_before_deadline_kwh")
+    if (PRE_DEADLINE_SOLAR_ONLY and is_peak and now_h < DEMAND_DEADLINE
+            and solar_before_deadline is not None):
+        expected_solar = min(expected_solar, max(solar_before_deadline, 0.0))
 
     # Deadline maths
     hours_to_cheap_end = _hours_to_cheap_end(price_forecast, price)
@@ -2104,10 +2159,14 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
                     # later, then exported the surplus. Ride to the floor (Rule 30 is exempted
                     # for this hold — see SOLAR_COVERS_HOLDS).
                     rec = verdict("hold", None, None, "peak_solar_cover_ride_floor")
-                elif solar_now > home_load_kw:
+                elif solar_now > home_load_kw or (PEAK_SPONGE_NO_DRAIN and in_sponge):
                     # Firmware ~2026-12 "Optimized Charging" delays solar absorption
                     # unless reserve signals a target. While solar is in SURPLUS, a gentle
                     # self_consumption charge (reserve > SoC) makes the Powerwall absorb it now.
+                    # Rule 43 — also inside the 10am–3pm sponge window even without a surplus:
+                    # the hold branch below drops reserve to 5%, so a passing cloud made the
+                    # battery DISCHARGE in the last hour before the demand window (2026-12-12
+                    # 14:00, 65% → 59% by 14:43). Grid top-up here is at sponge prices, gentle.
                     _sc_target = min(deadline_target, MAX_BACKUP_RESERVE_PCT)
                     rec = verdict("charge", _sc_target, "self_consumption", "peak_solar_will_cover")
                 else:
@@ -2312,6 +2371,8 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
         "cost_target_pct":     cost_target,
         "cost_target_method":  cost_target_method,
         "expected_solar_kwh":      round(expected_solar, 2),
+        "solar_before_deadline_kwh": (round(solar_before_deadline, 2)
+                                      if solar_before_deadline is not None else None),
         # Rule 37 — seasonal two-tier target diagnostics.
         "solar_after_deadline_kwh": (round(solar_after_deadline, 2)
                                      if solar_after_deadline is not None else None),

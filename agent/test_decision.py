@@ -1773,6 +1773,95 @@ def test_rule37_opportunistic_topup():
           r["rule_fired"] == "peak_solar_will_cover" and r["target_pct"] == 80, r)
 
 
+
+# --------------------------------------------------------------------------
+# Rule 43 — 2026-12-12: battery entered the demand window at ~59% instead of 85%.
+# "Remaining today" (~7–14 kWh) counted afternoon sun arriving after 3pm, so
+# kwh_needed_85 read 0 and peak_solar_will_cover never escalated; at 14:00 the
+# hold branch cleared reserve to 5% and the battery discharged before 3pm.
+# --------------------------------------------------------------------------
+
+def _rule43_state(soc, hour, minute, remaining_corr, before, solar_kw, load):
+    st = mk_state(soc, hour, accuracy="good", solar_kw=solar_kw,
+                  remaining=remaining_corr, remaining_corrected=remaining_corr, price=9.0)
+    st["home_load_kw"] = load
+    st["solar"]["forecast_before_deadline_kwh"] = before
+    st["solar"]["forecast_after_deadline_kwh"] = max(remaining_corr - before, 0.0)
+    st["grid"]["fit_price_cents_kwh"] = 99.0   # keep Rule 42 out of it
+    return st
+
+
+def test_rule43_1400_escalates_instead_of_solar_will_cover():
+    """12 Dec 14:00 replay: 65%, 6.9 kWh 'remaining' but only ~1.5 kWh before 3pm,
+    load 2.9 kW > solar 1.8 kW → must escalate to an autonomous deadline charge."""
+    st = _rule43_state(65, 14, 0, remaining_corr=6.9, before=1.5, solar_kw=1.8, load=2.9)
+    r = ea.compute_decision_context(st, flat(9.0), [], TZ.localize(datetime(2026, 12, 12, 14, 0)))["recommended"]
+    check("rule43 14:00 replay: deadline charge, not solar_will_cover hold",
+          r["action"] == "charge" and r["mode"] == "autonomous"
+          and r["rule_fired"] != "peak_solar_will_cover", r)
+
+
+def test_rule43_1130_keeps_charging():
+    """12 Dec 11:30 replay: 31%, 14 kWh remaining but ~7 kWh before 3pm against
+    ~3.4h of 1.8 kW load → gap to 85% is NOT covered; must charge toward 85."""
+    st = _rule43_state(31, 11, 30, remaining_corr=14.0, before=7.0, solar_kw=2.5, load=1.8)
+    ctx = ea.compute_decision_context(st, flat(9.0), [], TZ.localize(datetime(2026, 12, 12, 11, 30)))
+    r = ctx["recommended"]
+    check("rule43 11:30 replay: charge toward 85, not peak_solar_will_cover",
+          r["action"] == "charge" and r["rule_fired"] != "peak_solar_will_cover"
+          and (r["target_pct"] or 0) >= 85, r)
+    check("rule43 logs solar_before_deadline_kwh", ctx.get("solar_before_deadline_kwh") == 7.0, ctx.get("solar_before_deadline_kwh"))
+
+
+def test_rule43_killswitch_and_fallback():
+    """Kill-switch off, or no period breakdown (None), reverts to remaining-today."""
+    st = _rule43_state(65, 14, 0, remaining_corr=6.9, before=1.5, solar_kw=1.8, load=2.9)
+    _sv = ea.PRE_DEADLINE_SOLAR_ONLY
+    ea.PRE_DEADLINE_SOLAR_ONLY = False
+    try:
+        r = ea.compute_decision_context(st, flat(9.0), [], TZ.localize(datetime(2026, 12, 12, 14, 0)))["recommended"]
+    finally:
+        ea.PRE_DEADLINE_SOLAR_ONLY = _sv
+    check("rule43 kill-switch off: old remaining-today behaviour", r["rule_fired"] == "peak_solar_will_cover", r)
+    st["solar"]["forecast_before_deadline_kwh"] = None
+    r = ea.compute_decision_context(st, flat(9.0), [], TZ.localize(datetime(2026, 12, 12, 14, 0)))["recommended"]
+    check("rule43 no breakdown: falls back to remaining-today", r["rule_fired"] == "peak_solar_will_cover", r)
+
+
+def test_rule43_sponge_cloud_does_not_drain():
+    """Solar genuinely covers the gap, but a cloud puts solar below load inside the sponge
+    window → keep a gentle charge (reserve above SoC), never the hold that clears reserve to 5%."""
+    st = _rule43_state(75, 12, 0, remaining_corr=14.0, before=12.0, solar_kw=0.8, load=1.5)
+    r = ea.compute_decision_context(st, flat(9.0), [], TZ.localize(datetime(2026, 12, 12, 12, 0)))["recommended"]
+    check("rule43 sponge cloud: gentle charge, not hold",
+          r["rule_fired"] == "peak_solar_will_cover" and r["action"] == "charge"
+          and r["mode"] == "self_consumption", r)
+    _sv = ea.PEAK_SPONGE_NO_DRAIN
+    ea.PEAK_SPONGE_NO_DRAIN = False
+    try:
+        r = ea.compute_decision_context(st, flat(9.0), [], TZ.localize(datetime(2026, 12, 12, 12, 0)))["recommended"]
+    finally:
+        ea.PEAK_SPONGE_NO_DRAIN = _sv
+    check("rule43 sponge cloud kill-switch off: old hold", r["action"] == "hold", r)
+
+
+def test_rule43_night_still_holds():
+    """The 2026-12-10 overnight fix stands: outside the sponge window with no surplus → hold."""
+    st = _rule43_state(70, 0, 5, remaining_corr=20.0, before=14.0, solar_kw=0.0, load=0.6)
+    st["in_solar_sponge"] = False
+    r = ea.compute_decision_context(st, flat(9.0), [], TZ.localize(datetime(2026, 12, 12, 0, 5)))["recommended"]
+    check("rule43 night: no grid charge from peak_solar_will_cover",
+          not (r["rule_fired"] == "peak_solar_will_cover" and r["action"] == "charge"), r)
+
+
+def test_corrected_solar_before_hour():
+    periods = [{"time": "2026-12-12T13:30", "kw_est": 2.0},
+               {"time": "2026-12-12T14:30", "kw_est": 2.0},
+               {"time": "2026-12-12T15:00", "kw_est": 2.0}]
+    check("before_hour sums only pre-3pm slots", ea._corrected_solar_before_hour(periods) == 2.0,
+          ea._corrected_solar_before_hour(periods))
+    check("before_hour None on empty", ea._corrected_solar_before_hour([]) is None)
+
 def test_rule38_overnight_insurance_fires():
     """Overnight, peak, SoC projects below margin before sponge → gentle insurance charge."""
     def run(soc, price, hour, insurance=True):
@@ -2093,6 +2182,10 @@ if __name__ == "__main__":
                test_historical_model_expensive_price_lowers_target,
                test_historical_model_falls_back_without_stats,
                test_historical_model_flat_history_falls_back,
+               test_rule43_1400_escalates_instead_of_solar_will_cover,
+               test_rule43_1130_keeps_charging, test_rule43_killswitch_and_fallback,
+               test_rule43_sponge_cloud_does_not_drain, test_rule43_night_still_holds,
+               test_corrected_solar_before_hour,
                test_hours_to_cheap_end, test_detectors, test_peak_sunny_holds,
                test_peak_sunny_low_soc_home_load_deducted, test_peak_target_met_label_at_85,
                test_nonpeak_solar_will_cover_holds, test_nonpeak_solar_insufficient_charges,
