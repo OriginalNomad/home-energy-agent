@@ -49,7 +49,8 @@ meter sees), `site_total_load_w` = house + EV, kWh `site_grid_import_energy`/`si
 
 See `NETWORK.md` (gitignored) for IPs, MACs, and device-specific details. Key architectural facts:
 
-- The Pi is **dual-homed** — wired to the energy segment (default route), WiFi to the home LAN where the Powerwall gateway lives.
+- The Pi is **wired to the home (Deco) LAN**, the same network as the Powerwall gateway (since 2026-07-30). Its own Wi-Fi was disconnected as of 2026-12-17 and energy control does not need it; the Sonos `advertise_addr` still points at the old Wi-Fi address.
+- **Zappi commands can be lost or late:** if its Wi-Fi drops, HA keeps showing the last reading and echoes the commanded mode. On 2026-12-16 this left the EV charging inside the demand window. See energy_log 2026-12-17.
 - HA runs in Docker **`host`** network mode. Because the default route is `eth0`, multicast/SSDP/mDNS integrations (Sonos, Meross) need manual IP seeding and `advertise_addr` overrides. All LAN devices HA depends on need **reserved DHCP leases**.
 - The Powerwall gateway is on the **WiFi LAN** side, not the energy segment. It needs a DHCP reservation; IP drift after a power-down previously broke all `sensor.tesla_powerwall_2_*` and crashed the demand-window reset.
 - The battery **agent** is unaffected by LAN topology — it uses the Tessie cloud API + HA at `localhost`.

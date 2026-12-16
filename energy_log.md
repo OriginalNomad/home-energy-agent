@@ -1,5 +1,15 @@
 # Energy System Control Log
 
+## 2026-12-17 (session — Wi-Fi reset: Powerwall and Zappi access re-verified)
+
+- **Outage:** home Wi-Fi devices dropped ~12:50 on 16 Dec. Zappi telemetry froze at 12:50 until 09:57 today; the local Powerwall gateway was unavailable until ~09:03 (brief drop 09:06–09:09). The Pi is wired and kept its reserved address.
+- **Powerwall, verified:** gateway back on its reserved address, local sensors live. Agent commanded a 39% reserve at 10:00; Tessie read back 39% and the battery charged at ~1.65 kW. `connected_to_tesla: off` predates this (known unreliable).
+- **Zappi, verified but slow:** Eco+ → Eco → Eco+ confirmed by reading myenergi's cloud directly (car unplugged). Commands took ~110 s and ~220 s to land. Left in Eco+. HA history suggests ~1–2 min delays before the outage too.
+- **Incident:** every Eco+ command from 15:00 on 16 Dec was lost because the Zappi was offline. Polestar reported charging until 17:57; session energy rose 9.47 → 17.48 kWh over the gap. The EV therefore charged ~3 h inside the demand window (~1.4 kW, Eco). Grid share unknown: the Zappi/Harvi readings were frozen.
+- **Lesson:** the myenergi integration sets HA's mode optimistically after sending. A mode shown in HA straight after a command is not proof; `zmo`/`cmt` in the cloud status is (`cmt` 254 = no command pending). Frozen telemetry also still looks live in HA.
+- **Not recovered:** Meross hub, both Meross thermostats and the presence sensor did not answer on their reserved addresses; Sonos unavailable. The Pi's own Wi-Fi is disconnected, and `sonos.advertise_addr` in `configuration.yaml` points at that Wi-Fi address.
+- No config or rule changes.
+
 ## 2026-12-12 (session — battery entered demand window at 59%; Rule 43)
 
 - **Symptom (user, 14:41):** dashboard "Goal by 3pm: 59%", equal to SoC and reserve, "on track"; no grid charge to 85% before 3pm.
