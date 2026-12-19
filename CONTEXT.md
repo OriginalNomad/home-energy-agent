@@ -171,7 +171,7 @@ never tracked; read the live model with `ssh $PI_HOST "cat ~/home-energy-agent/a
 (the Mac's copy is a stale snapshot). This pairing defuses the deploy hazard where a tracked,
 locally-modified `model_params.json` made `git pull` abort and silently stopped the agent.
 **HA config deploy**: `./deploy_ha_config.sh` (see the warning block above) — *not* git.
-**Cloudflare Tunnel**: external URL → Pi cloudflared → `http://localhost:8123` (the Pi's own HA). Verified still 200 after the Mac HA was stopped.
+**Cloudflare Tunnel**: external URL → Pi cloudflared → `http://localhost:8123` (the Pi's own HA). Verified still 200 after the Mac HA was stopped. cloudflared **2026.12.2** (upgraded 2026-12-20 per Cloudflare's certificate-compromise advisory; minimum safe 2026.10.2). The unit runs `--no-autoupdate`, so it only updates via `apt` — keep it current manually.
 **HA external URL**: set via Cloudflare Tunnel. Trusted proxies cover localhost + local subnets + Docker bridge.
 
 ## System architecture (as of 2026-06-23)

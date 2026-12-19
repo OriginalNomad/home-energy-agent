@@ -1,5 +1,14 @@
 # Energy System Control Log
 
+## 2026-12-20 (session — cloudflared security upgrade on the Pi)
+
+- **Trigger:** Cloudflare email (19 Dec): third-party certificates that cloudflared relies on are compromised; upgrade every instance to ≥ 2026.10.2 (Oct 20 Cloudflare blog post). The email's authenticity was not independently verified; the action (an apt upgrade from Cloudflare's own repo) is low-risk either way.
+- **Scope:** only the Pi runs cloudflared. Confirmed the Mac Studio has none (`command not found`), so the email's macOS caveat doesn't apply.
+- **Done:** `apt install --only-upgrade cloudflared` on the Pi, then a service restart at 10:17:36 AEDT. The pre-upgrade version was not captured.
+- **Verified:** `cloudflared version 2026.12.2 (built 2026-12-17)`. Service `active (running)`; all four tunnel connections registered via QUIC (syd07/syd08), with post-quantum key exchange (X25519MLKEM768).
+- **Why it fell behind:** the systemd unit runs `cloudflared --no-autoupdate`, so it only moves when apt is run. Open item: turn on unattended security upgrades for the Cloudflare APT repo on the Pi, or add a periodic version check.
+- **Not done:** tunnel credentials were not rotated; check the Oct 20 post to see whether rotation is advised. No config or rule changes.
+
 ## 2026-12-17 (session — Wi-Fi reset: Powerwall and Zappi access re-verified)
 
 - **Outage:** home Wi-Fi devices dropped ~12:50 on 16 Dec. Zappi telemetry froze at 12:50 until 09:57 today; the local Powerwall gateway was unavailable until ~09:03 (brief drop 09:06–09:09). The Pi is wired and kept its reserved address.
