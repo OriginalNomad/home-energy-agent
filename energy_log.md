@@ -6,8 +6,9 @@
 - **Scope:** only the Pi runs cloudflared. Confirmed the Mac Studio has none (`command not found`), so the email's macOS caveat doesn't apply.
 - **Done:** `apt install --only-upgrade cloudflared` on the Pi, then a service restart at 10:17:36 AEDT. The pre-upgrade version was not captured.
 - **Verified:** `cloudflared version 2026.12.2 (built 2026-12-17)`. Service `active (running)`; all four tunnel connections registered via QUIC (syd07/syd08), with post-quantum key exchange (X25519MLKEM768).
-- **Why it fell behind:** the systemd unit runs `cloudflared --no-autoupdate`, so it only moves when apt is run. Open item: turn on unattended security upgrades for the Cloudflare APT repo on the Pi, or add a periodic version check.
-- **Not done:** tunnel credentials were not rotated; check the Oct 20 post to see whether rotation is advised. No config or rule changes.
+- **Why it fell behind:** the systemd unit runs `cloudflared --no-autoupdate`, so it only moves when apt is run.
+- **Auto-update added (Pi, outside the repo):** `/usr/local/sbin/cloudflared-update` upgrades cloudflared only (`apt-get install --only-upgrade cloudflared`) and restarts the service only if the version changed, logging to syslog tag `cloudflared-update`. Run by `cloudflared-update.timer` daily at 04:00 + up to 30 min random delay, `Persistent=true`. Deliberately not `unattended-upgrades`, which would also upgrade Docker and restart HA. Test run logged `already current (2026.12.2)`; first scheduled run Mon 21 Dec 04:04.
+- **Credentials:** not rotated; the email didn't ask for it. No config or rule changes.
 
 ## 2026-12-17 (session — Wi-Fi reset: Powerwall and Zappi access re-verified)
 
