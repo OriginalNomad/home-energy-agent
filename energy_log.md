@@ -6,6 +6,7 @@
 - **EV ruled out (HA history screenshots; no direct Pi access):** EV drew ~1.38 kW from 21:02 (Zappi Eco+ → Eco). Battery output stayed equal to house load with no step when the EV started; Powerwall grid CT ~0. Mode self_consumption, SmartShift off. The EV ran on grid power.
 - **Finding:** SoC fell ~91% → 5% (Tessie) from 19:00 to 23:42 while delivering only ~5 kWh. Implied full capacity by segment, read by eye off graphs: ~5.5–6.5 kWh. Charging agrees: 15:00–15:09 at ~3.5 kW took SoC 91 → 100% (~0.5 kWh for 9%).
 - **Possibly recent:** autonomous charges at a nominal 5 kW gave ~14–15% per 30 min on 30 Jul and 4 Dec, which fits ~13.5 kWh or more. Power on those dates is assumed, not measured. Not yet confirmed from `energy_log.db` or the gateway's capacity sensor.
+- **Tesla app check (user):** 6.6 kWh discharged on 21 Dec, a day it went 100% → 5%; most other recent days ~7.5 kWh; 14 kWh on 22 Feb 2026. Strongly supports real capacity loss since February. Onset date unknown, so the "possibly recent" inference above is weak. Daily totals are not capacity by themselves (partial or multiple cycles).
 - **Impact if confirmed:** `USABLE_KWH = 13.5` (agent, optimizer, build_models, configuration.yaml) overstates stored energy about 2x, so survival and overnight projections are optimistic. Not changed.
 - **Correction:** "EV physically cannot draw from the battery" is too strong. It holds while the battery is not exporting past its CT; an exporting battery could feed the EV.
 - No code or config changes.

@@ -678,7 +678,7 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 **Open from 2026-12-22 — check first:**
 
-- **Powerwall may hold only ~6 kWh (unconfirmed).** On 21 Dec ~5 kWh of output took SoC from ~91% to 5%;
+- **Powerwall likely holds only ~6 kWh (Tesla app agrees: 6.6 kWh discharged 21 Dec vs 14 kWh on 22 Feb; Tesla not yet contacted).** On 21 Dec ~5 kWh of output took SoC from ~91% to 5%;
   a short charge the same day agrees. Confirm via the gateway's battery capacity sensor and `energy_log.db`
   (kWh per SoC %, by date). If real: Tesla warranty claim, and `USABLE_KWH = 13.5` is wrong everywhere it appears.
 
