@@ -1,5 +1,15 @@
 # Energy System Control Log
 
+## 2026-12-22 (session — fast overnight drain: not the EV; Powerwall may be holding ~6 kWh, not 13.5)
+
+- **Question (user):** battery drained 7pm–midnight on 21 Dec with the EV plugged in; was it feeding the EV?
+- **EV ruled out (HA history screenshots; no direct Pi access):** EV drew ~1.38 kW from 21:02 (Zappi Eco+ → Eco). Battery output stayed equal to house load with no step when the EV started; Powerwall grid CT ~0. Mode self_consumption, SmartShift off. The EV ran on grid power.
+- **Finding:** SoC fell ~91% → 5% (Tessie) from 19:00 to 23:42 while delivering only ~5 kWh. Implied full capacity by segment, read by eye off graphs: ~5.5–6.5 kWh. Charging agrees: 15:00–15:09 at ~3.5 kW took SoC 91 → 100% (~0.5 kWh for 9%).
+- **Possibly recent:** autonomous charges at a nominal 5 kW gave ~14–15% per 30 min on 30 Jul and 4 Dec, which fits ~13.5 kWh or more. Power on those dates is assumed, not measured. Not yet confirmed from `energy_log.db` or the gateway's capacity sensor.
+- **Impact if confirmed:** `USABLE_KWH = 13.5` (agent, optimizer, build_models, configuration.yaml) overstates stored energy about 2x, so survival and overnight projections are optimistic. Not changed.
+- **Correction:** "EV physically cannot draw from the battery" is too strong. It holds while the battery is not exporting past its CT; an exporting battery could feed the EV.
+- No code or config changes.
+
 ## 2026-12-17 (session — Wi-Fi reset: Powerwall and Zappi access re-verified)
 
 - **Outage:** home Wi-Fi devices dropped ~12:50 on 16 Dec. Zappi telemetry froze at 12:50 until 09:57 today; the local Powerwall gateway was unavailable until ~09:03 (brief drop 09:06–09:09). The Pi is wired and kept its reserved address.

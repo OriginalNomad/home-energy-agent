@@ -31,8 +31,8 @@ This is also the personal testbed for **Sol** — a multi-tenant battery optimis
 
 **⚠️ Electrical topology — the EV/Zappi is on a SEPARATE circuit the Powerwall CT does NOT see
 (established 2026-07-31, live):** the Zappi is wired **upstream of the Powerwall's grid CT**. Consequences:
-(1) the EV physically **cannot draw from the battery** — "EV never from battery" holds by the wiring, not
-by control; (2) the **Powerwall dashboard/`grid_power` sensor understates true grid import by the EV load**
+(1) the EV **does not draw from the battery unless the battery is exporting** past its CT (confirmed
+2026-12-21 with the EV on Eco) — in self_consumption this holds by the wiring, not by control; (2) the **Powerwall dashboard/`grid_power` sensor understates true grid import by the EV load**
 — when the EV Fast-charges at 7 kW, `sensor.grid_power_w` still reads ~0 while the myenergi **Harvi** CT
 (on the main incomer) reads the real 7 kW. The Harvi (`sensor.harvi_..._power_ct_grid`) ≈ the utility
 meter and is the true grid-import reference; `sensor.…_zappi_power_charging` is the EV draw. **The demand
@@ -675,6 +675,12 @@ Counts below were read from the live HA, not from the file. To re-verify:
 ---
 
 ## What to watch for
+
+**Open from 2026-12-22 — check first:**
+
+- **Powerwall may hold only ~6 kWh (unconfirmed).** On 21 Dec ~5 kWh of output took SoC from ~91% to 5%;
+  a short charge the same day agrees. Confirm via the gateway's battery capacity sensor and `energy_log.db`
+  (kWh per SoC %, by date). If real: Tesla warranty claim, and `USABLE_KWH = 13.5` is wrong everywhere it appears.
 
 **Open from 2026-12-12 — watch these first:**
 
