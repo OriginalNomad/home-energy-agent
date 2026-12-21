@@ -773,7 +773,7 @@ def _compute_projected_3pm(now: datetime) -> tuple[int, int]:
     solar       = state.get("solar", {})
 
     soc         = battery.get("soc_pct", 0) or 0
-    battery_kwh = soc / 100 * 13.5
+    battery_kwh = soc / 100 * USABLE_KWH
     home_load   = state.get("home_load_kw", 0) or 0
     is_peak     = state.get("is_peak_month", False)
 
@@ -799,11 +799,11 @@ def _compute_projected_3pm(now: datetime) -> tuple[int, int]:
     reserve  = battery.get("reserve_pct", 5) or 5
     grid_kwh = 0.0
     if reserve > soc:
-        headroom = max((reserve / 100 * 13.5) - battery_kwh, 0.0)
+        headroom = max((reserve / 100 * USABLE_KWH) - battery_kwh, 0.0)
         grid_kwh = min(1.7 * hours_to_3pm, headroom)
 
-    proj_kwh = min(battery_kwh + net_solar + grid_kwh, 13.5)
-    proj_soc = round(proj_kwh / 13.5 * 100)
+    proj_kwh = min(battery_kwh + net_solar + grid_kwh, USABLE_KWH)
+    proj_soc = round(proj_kwh / USABLE_KWH * 100)
     goal_soc = 85 if is_peak else 80
     return goal_soc, proj_soc
 
@@ -1231,7 +1231,7 @@ def get_recent_records(n: int = 3) -> list[dict]:
 # isolation. It is NOT yet wired into the control path — it runs in shadow only.
 # ---------------------------------------------------------------------------
 
-USABLE_KWH       = 13.5
+from battery_spec import USABLE_KWH   # noqa: E402  (temporarily 6.0, see battery_spec.py)
 SLOW_KW          = 1.7
 FAST_KW          = 5.0
 DEMAND_DEADLINE  = 14 + 55 / 60   # 2:55pm as a decimal hour
@@ -2579,7 +2579,7 @@ Do NOT call set_powerwall_reserve, set_powerwall_mode, or set_zappi_mode — tho
 The "Actions already executed" block in your context shows what was done. Explain it, don't redo it.
 
 ## Hardware
-- Tesla Powerwall 2: 13.5 kWh usable, ~5 kW charge/discharge (autonomous) / ~1.7 kW (self_consumption)
+- Tesla Powerwall 2: ~6 kWh usable (13.5 nominal; Tesla 50% limit until replacement), ~5 kW charge/discharge (autonomous) / ~1.7 kW (self_consumption)
 - SolarEdge inverter: ~5 kW peak (6.12 kWp, flat roof)
 - Polestar 4 EV (~100 kWh) via Zappi 2 charger
 - Tariff: Amber Electric dynamic spot pricing, Ausgrid EA116

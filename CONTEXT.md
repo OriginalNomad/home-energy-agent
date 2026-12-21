@@ -16,7 +16,7 @@ This is also the personal testbed for **Sol** — a multi-tenant battery optimis
 
 | Hardware | Detail |
 |----------|--------|
-| **Battery** | Tesla Powerwall 2, 13.5 kWh usable, ~5 kW charge/discharge |
+| **Battery** | Tesla Powerwall 2, 13.5 kWh nominal (**~6 kWh usable** until Tesla replaces it), ~5 kW charge/discharge |
 | **Solar** | SolarEdge inverter, ~5 kW peak (6.12 kWp DC) |
 | **EV** | Polestar 4 (~100 kWh), charged via Zappi 2 |
 | **AC** | Daikin, 3 zones, ~3.5 kW max load |
@@ -678,9 +678,10 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 **Open from 2026-12-22 — check first:**
 
-- **Powerwall likely holds only ~6 kWh (Tesla app agrees: 6.6 kWh discharged 21 Dec vs 14 kWh on 22 Feb; Tesla not yet contacted).** On 21 Dec ~5 kWh of output took SoC from ~91% to 5%;
-  a short charge the same day agrees. Confirm via the gateway's battery capacity sensor and `energy_log.db`
-  (kWh per SoC %, by date). If real: Tesla warranty claim, and `USABLE_KWH = 13.5` is wrong everywhere it appears.
+- **Powerwall limited to 50% by Tesla (cell defect); free replacement, up to 12 months.** It delivers ~6 kWh.
+  `agent/battery_spec.py` sets `USABLE_KWH = 6.0`, with matching `usable_kwh` in `config/`. On branch
+  `claude/beautiful-rubin-thqynp`; needs merge to `main` (agent) and `./deploy_ha_config.sh` (HA).
+  **When replaced, restore 13.5 in both places.** Watch: 85% at 3pm is now only ~5 kWh, so it may not last to 9pm.
 
 **Open from 2026-12-12 — watch these first:**
 

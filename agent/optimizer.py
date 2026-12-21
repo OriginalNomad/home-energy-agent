@@ -28,6 +28,8 @@ from datetime import datetime
 
 import numpy as np
 
+from battery_spec import USABLE_KWH
+
 try:
     from scipy.optimize import linprog
     _HAVE_SCIPY = True
@@ -39,7 +41,7 @@ except Exception:                       # pragma: no cover - scipy expected pres
 
 @dataclass
 class OptParams:
-    capacity_kwh: float = 13.5          # usable battery energy
+    capacity_kwh: float = USABLE_KWH          # usable battery energy
     p_charge_max_kw: float = 5.0        # max charge power
     p_discharge_max_kw: float = 5.0     # max discharge power
     export_limit_kw: float = 5.0        # approved export
@@ -128,17 +130,16 @@ def _model_avg_rate_kw(soc_from: float, soc_to: float,
     {bucket_str: {kw, n}} dict so the optimizer doesn't need to import the agent.
     Falls back to `fallback` for buckets with insufficient samples.
     """
-    _USABLE_KWH = 13.5
     if soc_to <= soc_from or not rate_table:
         return fallback
-    total_kwh  = (soc_to - soc_from) / 100.0 * _USABLE_KWH
+    total_kwh  = (soc_to - soc_from) / 100.0 * USABLE_KWH
     total_time = 0.0
     bucket     = int(soc_from / 10) * 10
     while bucket < soc_to:
         seg_bot = max(float(bucket), soc_from)
         seg_top = min(float(bucket + 10), soc_to)
         if seg_top > seg_bot:
-            seg_kwh = (seg_top - seg_bot) / 100.0 * _USABLE_KWH
+            seg_kwh = (seg_top - seg_bot) / 100.0 * USABLE_KWH
             entry   = rate_table.get(str(bucket), {})
             rate    = entry.get("kw", fallback) if entry.get("n", 0) >= min_samples else fallback
             total_time += seg_kwh / rate

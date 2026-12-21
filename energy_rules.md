@@ -32,6 +32,7 @@ Hard constraints (Rule 2 demand window, export guard) remain as HA automations t
 
 ## System
 - **Powerwall 2**: 13.5 kWh usable, ~5 kW charge/discharge rate
+  - **Since 2026-12-22 treated as ~6 kWh usable**: Tesla 50% limit until replacement (`agent/battery_spec.py`)
 - **Solar**: SolarEdge, peak ~5 kW
 - **EV**: Polestar 4 (~100 kWh battery), charged via Zappi
 - **Tariff**: Amber Electric dynamic pricing, Ausgrid EA116

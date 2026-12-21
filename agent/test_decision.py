@@ -11,6 +11,8 @@ from datetime import datetime
 
 import pytz
 
+import battery_spec
+battery_spec.USABLE_KWH = battery_spec.NOMINAL_KWH   # rule fixtures assume a healthy 13.5 kWh unit; test_battery_spec.py covers the live value
 import energy_agent as ea
 
 TZ = pytz.timezone("Australia/Sydney")

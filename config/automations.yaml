@@ -108,7 +108,8 @@
       value_template: >
         {% set soc = states('sensor.tesla_powerwall_2_charge') | float(0) %}
         {% set remaining = states('sensor.solcast_pv_forecast_forecast_remaining_today') | float(0) %}
-        {% set needed = (0.95 - soc / 100) * 13.5 %}
+        {% set usable_kwh = 6.0 %}
+        {% set needed = (0.95 - soc / 100) * usable_kwh %}
         {{ needed > remaining + 1.0 }}
     - condition: or
       conditions:
@@ -192,7 +193,8 @@
               value_template: >
                 {% set soc = states('sensor.tesla_powerwall_2_charge') | float(0) %}
                 {% set remaining = states('sensor.solcast_pv_forecast_forecast_remaining_today') | float(0) %}
-                {% set needed = (0.95 - soc / 100) * 13.5 %}
+                {% set usable_kwh = 6.0 %}
+                {% set needed = (0.95 - soc / 100) * usable_kwh %}
                 {% set solcast_now = states('sensor.solcast_pv_forecast_power_now') | float(0) %}
                 {% set actual_solar = states('sensor.solar_power_w') | float(0) %}
                 {% set inverter_lagging = solcast_now > 500 and actual_solar < 200 %}

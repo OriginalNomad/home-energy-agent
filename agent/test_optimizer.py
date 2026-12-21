@@ -7,6 +7,8 @@ Each scenario asserts the verdict the optimiser SHOULD reach, given prices/solar
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import battery_spec
+battery_spec.USABLE_KWH = battery_spec.NOMINAL_KWH   # rule fixtures assume a healthy 13.5 kWh unit; test_battery_spec.py covers the live value
 from optimizer import optimize_battery, OptParams
 
 TZ = ZoneInfo("Australia/Sydney")

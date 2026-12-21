@@ -24,7 +24,7 @@ DB_PATH   = HERE / "energy_log.db"
 PARAMS_PATH = HERE / "model_params.json"
 
 MIN_SAMPLES  = 5
-USABLE_KWH   = 13.5
+from battery_spec import USABLE_KWH   # noqa: E402  (legacy SoC-delta rates only; pre-limit rows read low, i.e. slower)
 MAX_RATE_CAP = 8.0   # kW — filter sensor glitches
 MAX_JUMP_PCT = 20.0  # % SoC per 30 min — filter sensor jumps
 
