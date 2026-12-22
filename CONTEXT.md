@@ -680,7 +680,7 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 - **Powerwall limited to 50% by Tesla (cell defect); free replacement, up to 12 months.** It delivers ~6 kWh.
   `agent/battery_spec.py` sets `USABLE_KWH = 6.0`, with matching `usable_kwh` in `config/`. Merged to
-  `main` 2026-12-22 (agent); HA templates deployed 2026-12-22 (zero drift); **agent pull on the Pi not yet confirmed**.
+  `main` 2026-12-22 (agent); HA templates deployed 2026-12-22 (zero drift); agent confirmed on 4d90bf9 the same day.
   **When replaced, restore 13.5 in both places.** Watch: 85% at 3pm is now only ~5 kWh, so it may not last to 9pm.
 
 **Open from 2026-12-12 — watch these first:**
