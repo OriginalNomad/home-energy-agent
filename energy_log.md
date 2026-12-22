@@ -10,7 +10,7 @@
 - **Impact if confirmed:** `USABLE_KWH = 13.5` (agent, optimizer, build_models, configuration.yaml) overstates stored energy about 2x, so survival and overnight projections are optimistic. Not changed.
 - **Correction:** "EV physically cannot draw from the battery" is too strong. It holds while the battery is not exporting past its CT; an exporting battery could feed the EV.
 - **Resolved (Tesla app notice, user screenshot):** this Powerwall 2 is in a subset that may have a cell defect. Tesla has applied a **50% energy limit** and will replace the unit free; may take up to 12 months. Contact PWNoticeANZ@tesla.com. Date the limit began is unknown.
-- **Capacity change (branch only, NOT merged or deployed):** `USABLE_KWH` 13.5 → 6.0 in new `agent/battery_spec.py`, used by the agent, optimizer and build_models; matching `usable_kwh` in 2 HA templates and 2 automations. Rule fixtures stay pinned to 13.5. Tests: decision 292 passed + the known Rule 37 failure, optimizer 34, build_models 11, new capacity tests 3.
+- **Capacity change (merged to main 22 Dec; HA templates still need `./deploy_ha_config.sh`):** `USABLE_KWH` 13.5 → 6.0 in new `agent/battery_spec.py`, used by the agent, optimizer and build_models; matching `usable_kwh` in 2 HA templates and 2 automations. Rule fixtures stay pinned to 13.5. Tests: decision 292 passed + the known Rule 37 failure, optimizer 34, build_models 11, new capacity tests 3.
 - **Not solved by it:** the pre-3pm target is a percentage (85%), now ~5 kWh rather than ~11.5. High-use or low-solar peak days can run out before 9pm. Rule 38 also asks for up to 85% (was ~78% in simulation) on nights with no cheaper slot ahead.
 
 ## 2026-12-17 (session — Wi-Fi reset: Powerwall and Zappi access re-verified)
