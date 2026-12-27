@@ -1,5 +1,13 @@
 # Energy System Control Log
 
+## 2026-12-27 (session — EV held on Eco+ at 5.7¢ with the fast threshold at 14¢)
+
+- **Symptom (user):** import ~5¢, fast-charge threshold 14¢, but the Zappi reverted to Eco+.
+- **Observed:** 13:00 (5.8¢, FIT −1.7¢, battery 92%, EV 71%) and 13:30 (5.7¢, FIT −1.8¢, battery 100%, EV 72%, target 90%) both fired `ev_case6_negative_fit_solar_dump`. At 13:30 the Zappi was on Fast and the agent put it back to Eco+. Settings were read correctly.
+- **Cause:** the negative-FIT rule (Rule 19) was evaluated before the fast threshold. The battery-full Eco rule had the same ordering fault.
+- **Fix:** `ev_ultra_cheap` now runs before both solar rules, only while EV SoC < target. Demand window and below-minimum rules still come first. Above the threshold or at target, the solar rules are unchanged. Rule 4 table and Rule 19 updated; the table had also been missing the battery-full rule.
+- **Tests:** decision 300 passed (8 new checks) + the known Rule 37 failure. Optimizer suite not run (no numpy on this Mac; optimizer unchanged).
+
 ## 2026-12-22 (session — fast overnight drain: not the EV; Powerwall may be holding ~6 kWh, not 13.5)
 
 - **Question (user):** battery drained 7pm–midnight on 21 Dec with the EV plugged in; was it feeding the EV?

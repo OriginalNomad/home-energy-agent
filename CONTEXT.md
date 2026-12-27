@@ -245,7 +245,7 @@ Key agent capabilities added 2026-05-31:
 - **Sliding forecast detector (Rule 17)**: `_detect_sliding_forecast()` — if cheap window has been "1–2h away" for 3+ cycles but never arrived, treats forecast as unreliable and charges now.
 - **Solar-unreliable autonomous escalation (Rule 16)**: when solar unreliable, uses 1.5h buffer instead of 0.5h for autonomous escalation — fills from grid before cheap window closes.
 - **EV 3-phase progression (Rule 18)**: Eco (trickle while cheaper upcoming) → Fast (at cheapest moment) → Eco+ (target met). Thresholds user-settable via HA sliders.
-- **EV Case 6 — negative FIT solar dump (Rule 19)**: FIT < 0¢ + battery ≥ 85% + EV < 100% → Eco+ to absorb surplus solar rather than paying to export.
+- **EV Case 6 — negative FIT solar dump (Rule 19)**: FIT < 0¢ + battery ≥ 85% + EV < 100% → Eco+ to absorb surplus solar rather than paying to export. **Since 2026-12-27 the fast-charge threshold is checked first**: EV below target and price ≤ `ev_ultra_cheap_threshold_c` → Fast, ahead of this rule and the battery-full Eco rule.
 - **FIT price read**: `sensor.1a_wigram_road_glebe_feed_in_price` now in state + JSONL.
 - **Solar zero threshold raised 8am → 9am**: flat-roof panels don't produce before ~9am; zero output at 8am is expected, not a forecast failure.
 - **`battery_autonomous_revert_target_reached` automation fixed**: changed from Tessie OR gateway to Tessie only — gateway floors at reserve level, causing premature revert when reserve=100%.
@@ -627,7 +627,7 @@ Counts below were read from the live HA, not from the file. To re-verify:
 
 **EV charging policy:**
 - Default: **Eco+** — charges only from actual solar export past the meter. Battery never discharged for EV.
-- Fast mode only for: price < 5¢, EV SoC < 30% + price < 20¢, battery at/above reserve floor (Case 4), or battery charging from grid below reserve (Case 5)
+- Fast mode only for: EV below min SoC and price under the emergency ceiling; EV below target and price ≤ the fast-charge threshold; or battery full with ≤45 min to 2:55pm in a peak month (full priority table: Rule 4 in `energy_rules.md`)
 - Agent (`ev_charge_mode_manager` disabled) sets Zappi mode each 30-min cycle
 
 **Polestar entity IDs (sensor prefix: `sensor.polestar_7853_`):**

@@ -2062,6 +2062,11 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
     elif ev_soc < ev_min and price < min_charge_price_c:
         # Below minimum SoC — charge regardless of price (up to 20¢)
         ev_rec = {"zappi_mode": "Fast", "rule_fired": "ev_case3_below_minimum"}
+    elif ev_soc < ev_target and price <= ultra_cheap_c:
+        # Price at/below the user's fast-charge threshold and the EV still needs energy.
+        # Must precede both solar rules below: Fast uses the same surplus solar and tops up
+        # with grid power the user has already said is cheap enough (2026-12-27).
+        ev_rec = {"zappi_mode": "Fast", "rule_fired": "ev_ultra_cheap"}
     elif fit_price < 0 and soc >= 85 and ev_soc < 100:
         # FIT negative: absorb solar surplus into EV rather than paying to export
         ev_rec = {"zappi_mode": "Eco+", "rule_fired": "ev_case6_negative_fit_solar_dump"}
@@ -2080,9 +2085,6 @@ def compute_decision_context(state: dict, price_forecast: list[dict],
             ev_rec = {"zappi_mode": "Eco", "rule_fired": "ev_battery_full_solar_absorb"}
     elif ev_soc >= ev_target:
         ev_rec = {"zappi_mode": "Eco+", "rule_fired": "ev_target_met"}
-    elif price <= ultra_cheap_c:
-        # Price below ultra-cheap threshold — charge fast
-        ev_rec = {"zappi_mode": "Fast", "rule_fired": "ev_ultra_cheap"}
     elif price <= standard_price_c:
         # Price below standard threshold — charge slowly (Eco: grid+solar, no battery discharge)
         ev_rec = {"zappi_mode": "Eco", "rule_fired": "ev_standard_price"}
@@ -2630,9 +2632,11 @@ and why (one sentence). If EV disconnected: "EV disconnected — no action."
 EV cases (for context — the rule layer picks these):
 - Demand window (3–9pm peak): always Eco+
 - EV SoC < min AND import price cheap: Fast
+- EV SoC < target AND import price ≤ ultra_cheap_c: Fast (takes priority over both solar cases below)
 - FIT < 0¢ AND battery ≥ 85% AND EV < 100%: Eco+ (absorbs negative-FIT surplus — this is the ONLY case where FIT is relevant to EV decisions)
 - Battery ≥ 95% AND solar > 0.5 kW: Eco (in-home surplus)
-- Import price ≤ ultra_cheap_c: Fast · Import price ≤ standard_price_c: Eco · Otherwise: Eco+
+- EV SoC ≥ target: Eco+
+- Import price ≤ standard_price_c: Eco · Otherwise: Eco+
 Note: FIT (feed-in tariff) is the export price you receive for solar sent to the grid. It has NO bearing on
 Zappi mode except Case 6 above. Never cite FIT when explaining a standard Eco/Fast/Eco+ mode selection.
 

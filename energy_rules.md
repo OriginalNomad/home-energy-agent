@@ -258,11 +258,12 @@ Use `Eco+` as the default (charges only from actual solar export past the meter)
 |----------|-----------|-----------|-------|
 | 1 | Demand window (3–9pm peak months) | `Eco+` | No grid draw ever during demand window — Rule 2 absolute |
 | 2 | EV SoC < min AND price < ev_min_charge_price_c | `Fast` | Critical EV level — override price gate (ceiling is a user-set slider; read the live value from the console) |
-| 3 | FIT < 0¢ AND battery ≥ 85% AND EV < 100% | `Eco+` | Absorb solar surplus into EV rather than paying to export |
-| 4 | EV SoC ≥ target | `Eco+` | Target met — solar surplus only |
-| 5 | Price < ultra_cheap_c | `Fast` | Exceptional price — charge hard |
-| 6 | Price < standard_price_c | `Eco` | Acceptable price — charge slowly |
-| 7 | Default | `Eco+` | Price too high — solar surplus only |
+| 3 | EV SoC < target AND price ≤ ultra_cheap_c | `Fast` | User's fast-charge threshold. Checked before both solar rules since 2026-12-27 |
+| 4 | FIT < 0¢ AND battery ≥ 85% AND EV < 100% | `Eco+` | Absorb solar surplus into EV rather than paying to export (Rule 19) |
+| 5 | Battery ≥ 95% AND solar > 0.5 kW AND EV < 100% | `Eco` | Absorb in-home surplus. `Fast` instead if peak month, ≤45 min to 2:55pm, EV < target and price < ev_min_charge_price_c |
+| 6 | EV SoC ≥ target | `Eco+` | Target met — solar surplus only |
+| 7 | Price ≤ standard_price_c | `Eco` | Acceptable price — charge slowly |
+| 8 | Default | `Eco+` | Price too high — solar surplus only |
 
 **Zappi modes:**
 - **Fast**: full rated speed from grid; solar reduces grid draw but charge is grid-led
@@ -568,6 +569,7 @@ When FIT price < 0¢ AND battery SoC ≥ 85% AND EV SoC < 100%:
 - Switch EV to **Eco+** (not Fast) — absorbs surplus solar that would otherwise be exported at negative price
 - Eco+ draws only from actual solar export, so no grid import occurs — the goal is to avoid paying to export, not to buy grid power
 - Battery threshold 85% ensures this only activates when the battery is genuinely near full
+- **Yields to the fast-charge threshold (2026-12-27):** if import price ≤ `ultra_cheap_c` and the EV is below its target, the EV goes **Fast** instead. Fast uses the same surplus solar and tops up with grid power already deemed cheap enough. This rule applies above the threshold, or once the target is met
 - Overrides the user-set EV charge target — treats 100% as the effective target while FIT is negative
 
 

@@ -694,6 +694,58 @@ def test_ev_battery_full_solar_absorb():
     check("ev: rule is ev_battery_full_solar_absorb", ev["rule_fired"] == "ev_battery_full_solar_absorb", ev)
 
 
+def _ev_solar_state(ev_soc=72, batt_soc=100, price=5.7, fit=-1.8, in_demand=False):
+    """The live 2026-12-27 13:30 cycle: threshold 14c, target 90%, battery full, sunny."""
+    state, fcast = mk_ev_state(ev_soc, 30, 90, batt_soc=batt_soc, reserve=5, price=price,
+                               in_demand=in_demand, ultra_cheap_c=14, standard_price_c=20,
+                               min_charge_price_c=45)
+    state["is_peak_month"] = True
+    state["solar"]["current_kw"] = 4.75
+    state["grid"]["fit_price_cents_kwh"] = fit
+    return state, fcast
+
+
+def _ev_verdict(state, fcast, now):
+    return ea.compute_decision_context(state, fcast, [], now)["ev_recommended"]
+
+
+def test_ev_fast_beats_negative_fit_solar_dump():
+    for batt in (92, 100):   # the 13:00 and 13:30 cycles
+        ev = _ev_verdict(*_ev_solar_state(batt_soc=batt), now_at(13, 30))
+        check(f"ev: Fast at 5.7c despite negative FIT (battery {batt}%)",
+              ev == {"zappi_mode": "Fast", "rule_fired": "ev_ultra_cheap"}, ev)
+
+
+def test_ev_fast_beats_battery_full_solar_absorb():
+    ev = _ev_verdict(*_ev_solar_state(fit=2.0), now_at(13, 30))
+    check("ev: Fast below threshold with battery full and positive FIT",
+          ev == {"zappi_mode": "Fast", "rule_fired": "ev_ultra_cheap"}, ev)
+
+
+def test_ev_solar_rules_unchanged_above_fast_threshold():
+    ev = _ev_verdict(*_ev_solar_state(price=15), now_at(12))
+    check("ev: negative-FIT rule still fires above threshold",
+          ev["rule_fired"] == "ev_case6_negative_fit_solar_dump", ev)
+    ev = _ev_verdict(*_ev_solar_state(price=15, fit=2.0), now_at(12))
+    check("ev: battery-full rule still fires above threshold",
+          ev["rule_fired"] == "ev_battery_full_solar_absorb", ev)
+
+
+def test_ev_solar_rules_unchanged_once_target_met():
+    ev = _ev_verdict(*_ev_solar_state(ev_soc=90), now_at(12))
+    check("ev: at target, negative FIT gives Eco+ not Fast",
+          ev == {"zappi_mode": "Eco+", "rule_fired": "ev_case6_negative_fit_solar_dump"}, ev)
+    ev = _ev_verdict(*_ev_solar_state(ev_soc=90, fit=2.0), now_at(12))
+    check("ev: at target, battery full gives Eco not Fast",
+          ev == {"zappi_mode": "Eco", "rule_fired": "ev_battery_full_solar_absorb"}, ev)
+
+
+def test_ev_demand_window_beats_fast_threshold_with_negative_fit():
+    ev = _ev_verdict(*_ev_solar_state(in_demand=True), now_at(15, 30))
+    check("ev: demand window still forces Eco+",
+          ev == {"zappi_mode": "Eco+", "rule_fired": "ev_demand_window"}, ev)
+
+
 def test_ev_battery_full_fast_deadline():
     # Peak month, demand window ≤45 min away, EV below target, price OK → Fast
     state, fcast = mk_ev_state(70, 20, 80, batt_soc=96, reserve=5, price=11, in_demand=False)
@@ -2180,6 +2232,11 @@ if __name__ == "__main__":
                test_price_anchor_killswitch_reverts_to_spot,
                test_ev_case6_negative_fit_solar_dump,
                test_ev_case6_not_fired_when_battery_low,
+               test_ev_fast_beats_negative_fit_solar_dump,
+               test_ev_fast_beats_battery_full_solar_absorb,
+               test_ev_solar_rules_unchanged_above_fast_threshold,
+               test_ev_solar_rules_unchanged_once_target_met,
+               test_ev_demand_window_beats_fast_threshold_with_negative_fit,
                test_historical_model_cheap_price_raises_target,
                test_historical_model_expensive_price_lowers_target,
                test_historical_model_falls_back_without_stats,
