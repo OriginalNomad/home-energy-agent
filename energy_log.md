@@ -8,6 +8,9 @@
 - **SolarEdge:** closed its Australian operation (SolarQuotes, 5 Nov 2026); warranty support continues remotely. Quoted inverter warranty runs to ~Sep 2029.
 - **Rebate:** CER bases it on installation date. Factor 5.7 from 1 Jan 2027 (matches the quoted $2,812); further cuts announced for 1 Mar and 1 Apr. The supplier's answer covers earlier batteries, not the clause's wording about other PV.
 - **Open:** Ausgrid's single-phase export limit (secondary sources say up to 10 kW; the standard could not be opened); 5 kW or 10 kW configuration.
+- **Inverter fault identified (user photos, 30 Dec): error 2x19, isolation fault, still present after a restart.** R iso 274.9 kOhm; SolarEdge's guide trips single-phase inverters below 600. Location 100% = DC- end of the string, i.e. around the last optimiser/panel (#17 from DC+, accuracy +/-1) or the DC- cable run. 8 of 17 optimisers reporting; meaning unclear so soon after a restart.
+- **Correction to the above:** the fault may be in the panels, optimisers or DC wiring, not the inverter (the guide also lists an internal inverter fault). A Powerwall 3 has its own isolation monitor, so a roof-side fault would carry over. Find and fix it first, or make it part of the rewire scope.
+- April 2026 zero output was invoiced as a Wi-Fi service call; no evidence it was this fault.
 - No decision made. No rule, config or agent changes.
 
 ## 2026-12-29 (session — Powerwall 3 replacement: is a second unit worth $7,000?)
