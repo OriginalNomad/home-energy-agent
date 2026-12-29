@@ -1,5 +1,25 @@
 # Energy System Control Log
 
+## 2026-12-29 (session — Powerwall 3 replacement: is a second unit worth $7,000?)
+
+- **Offer (user):** free Powerwall 3 for the faulty Powerwall 2, or two units for $7,000. No decision made. Read-only session: no rule, config or agent changes.
+- **Demand window:** on 146 recorded peak-month days, house need net of solar 3–9pm was median 3.0 kWh, p90 5.2, max 7.4. About 10.8 kWh is available from one healthy unit at 85% down to 5%, so it covers every day; at today's ~4.8 kWh, 19 days would fall short. EV excluded.
+- **Value of unit 2 (replay of half-hourly data 6 Jun–29 Dec, perfect foresight, so an upper bound):** ~$15–22 with no battery export; ~$67–103 with export at 5 kW; up to ~$215 with 10 kW export and Oct's spikes. Roughly $25–40 / $120–180 / up to ~$380 a year, scaled by 12/6.8. Assumes 89% round trip, 2c/kWh wear, EV excluded; Jan–May not observed.
+- **Models (Tesla AU datasheets):** 3AC = 5 kW in/out, no solar input; 3AC + Expansion = 27 kWh but still 5 kW; two 3AC = 10 kW; full Powerwall 3 up to 11.04 kW out, 5 kW charge. An installer bulletin says the 3AC is the default replacement.
+- **Control:** community projects report local mode/reserve writes and direct charge/discharge power commands on Powerwall 3, but firmware 27.x reportedly refuses the power command locally (Tesla cloud only). Not tested here.
+- **Quote received 29 Dec (installer email):** the paid item is a 13.5 kWh **Expansion pack** fitted with the Powerwall 2 replacement (27 kWh total), not a second Powerwall. An Expansion adds no power, so on a 3AC the system stays 5 kW; the replay's best case for that is ~$25 a year without battery export, ~$120 with. The email describes a 10 kW Powerwall 3; the replacement model is not confirmed in writing.
+- **Quote PDF (valid to 28 Jan 2027):** $10,812 less $2,812 federal rebate = **$8,000 payable at completion**; $6,992 only after a separate $1,008 NSW VPP rebate. Installer's own model: **$4.63 a year saving, NPV −$6,881** (flat 35c/2c tariff, not Amber). The replacement model is not named. Estimated install 8–24 weeks from acceptance, not guaranteed; rebate changes before install are passed on to the owner. Clause 12(b)(iii) has the owner warrant that no STCs were ever created for any other PV at the property, which the 2017 solar may breach (liability: the $2,812). Amber's VPP rebate route requires SmartShift onboarding, which conflicts with own control.
+- **Planned heat pump (user):** hot water plus winter underfloor heating. Replay with assumed loads (3 kWh/day hot water at midday all year; 10/20/30 kWh/day heating Jun–Aug; prices capped at 60c; perfect foresight; Jan–May filled from similar months). Extra value of the Expansion per year:
+  - Heating kept out of 3–9pm: ~$35–48 without battery export, ~$115–165 with; roughly the same as with no heat pump.
+  - Heating run mornings and 3–9pm at 20–30 kWh/day: ~$155–185 without export, ~$235–305 with. Mostly avoided demand charges.
+  - So the control priority is keeping the heat pump off 3–9pm. Real heat load, cold snaps and any Daikin heating it replaces are not modelled. It should be wired on the house side of the Powerwall CT (unlike the Zappi) and have a local control interface.
+- **Gas heating demand (hydronic slab, currently a gas boiler; replaces the assumed loads above):** 19 billing periods, Nov 2016–May 2025 with gaps; no winter bill found after Aug 2023. Winter quarter (May–Aug) 350–486 MJ/day, summer 22–45. Fit to Sydney daily temperature: ~30 MJ/day base + ~99 MJ/day per °C below 16.5 (R² 0.97).
+  - At an assumed 80% boiler efficiency and COP ~4: a typical Jun–Aug needs ~96 kWh heat/day, ~23 kWh electricity/day; ~2,900 kWh electricity a year. Coldest days ~155–200 kWh heat. 2026 was mild (~17 kWh/day modelled).
+  - Expansion value, today's control, 2026 weather / 1.5°C colder (near typical): 3–9pm lockout $41 / $46 a year; flat 24 h running $45 / $90; mornings + 3–9pm $182 / $177. One battery covers most of the window even without a lockout.
+  - Modelled heat pump running cost ~$500 a year against roughly $1,700 of heating gas at 2023 prices (~3c/MJ, estimated from the bill's average daily cost).
+- **Tesla email 22 Dec:** offers reimbursement for savings lost to the 50% limit until replacement.
+- **Checked:** `./deploy_ha_config.sh --check` shows no drift, so the 22 Dec capacity templates are live.
+
 ## 2026-12-27 (session — EV held on Eco+ at 5.7¢ with the fast threshold at 14¢)
 
 - **Symptom (user):** import ~5¢, fast-charge threshold 14¢, but the Zappi reverted to Eco+.
