@@ -1,5 +1,15 @@
 # Energy System Control Log
 
+## 2026-12-30 (session — can a full Powerwall 3 replace the failing SolarEdge inverter?)
+
+- **Inverter:** user reports it stopped generating again (30 Dec). Service requested from the original solar installer. Not checked in HA.
+- **Supplier reply:** Tesla's warranty replacement is a 3AC by default; the supplier says it can get the full Powerwall 3 (with solar inverter) at no extra cost, plus $500 to rewire the solar into it. States a 5 kW export limit.
+- **Finding: viable, conditionally.** AU datasheet for the full Powerwall 3: 20 kW DC solar input, 3 MPPTs, 60–550 V DC, 26–30 A. Tesla lists third-party optimisers wired to it as not compatible, so the 17 SolarEdge optimisers must come out of circuit. 17 panels in one string would be ~700 V (Voc ~41.5 V, from sibling LG models), so at least two strings are needed. Whether the $500 covers this is unconfirmed.
+- **SolarEdge:** closed its Australian operation (SolarQuotes, 5 Nov 2026); warranty support continues remotely. Quoted inverter warranty runs to ~Sep 2029.
+- **Rebate:** CER bases it on installation date. Factor 5.7 from 1 Jan 2027 (matches the quoted $2,812); further cuts announced for 1 Mar and 1 Apr. The supplier's answer covers earlier batteries, not the clause's wording about other PV.
+- **Open:** Ausgrid's single-phase export limit (secondary sources say up to 10 kW; the standard could not be opened); 5 kW or 10 kW configuration.
+- No decision made. No rule, config or agent changes.
+
 ## 2026-12-29 (session — Powerwall 3 replacement: is a second unit worth $7,000?)
 
 - **Offer (user):** free Powerwall 3 for the faulty Powerwall 2, or two units for $7,000. No decision made. Read-only session: no rule, config or agent changes.
